@@ -26,6 +26,13 @@ tasks:
     cmds:
       - bun run test:coverage
 
+  # Builds the frontend and checks the generated service worker's PWA rules
+  front-check-sw:
+    dir: frontend/public_site
+    cmds:
+      - bun run build
+      - bun run check:sw
+
   # Pulls down the local docker environment (can specify optionally a single container name)
   # usage: task down -- <container-name>
   down:

@@ -20,23 +20,24 @@ this file does not restate it, it enumerates and tracks it.
 
 ## Coverage snapshot (2026-09-16)
 
-96 test functions across 14 files (95 distinct names — `TestSellingPlaceCRUD`
+120 test functions across 20 files (119 distinct names — `TestSellingPlaceCRUD`
 exists in both the unit and integration suites): `internal/app/domain` 17,
-package `app` 40, `ports/fakes` 11, `adapters/s3` 4, `internal/cfaccess` 3,
-`api/routes` integration 21.
+package `app` 40, `ports/fakes` 11, `adapters/s3` 5, `internal/cfaccess` 3,
+`api` 3, `cmd/app` 5, `cmd/app/config` 2, `api/routes` integration 34.
 
 | Area | Rules | covered | partial | gap | known-bug |
 |---|---|---|---|---|---|
-| `BR-ITEM` — item data | 15 | 12 | 2 | 1 | — |
+| `BR-ITEM` — item data | 15 | 15 | — | — | — |
 | `BR-STATUS` — lifecycle | 8 | 8 | — | — | — |
 | `BR-SALE` — sales | 5 | 4 | — | — | 1 |
 | `BR-DEL` — deletion | 7 | 7 | — | — | — |
-| `BR-PHOTO` — photos | 16 | 14 | 1 | 1 | — |
+| `BR-PHOTO` — photos | 16 | 16 | — | — | — |
 | `BR-CAT` — public catalog | 11 | 11 | — | — | — |
-| `BR-TAX` — places & labels | 6 | 4 | 2 | — | — |
-| `BR-SEC` — access | 9 | 6 | 2 | 1 | — |
-| `BR-OPS` — boot & degraded modes | 8 | 1 | 4 | 3 | — |
-| **Total** | **85** | **67** | **11** | **6** | **1** |
+| `BR-TAX` — places & labels | 6 | 6 | — | — | — |
+| `BR-SEC` — access | 9 | 9 | — | — | — |
+| `BR-API` — the published contract | 2 | 2 | — | — | — |
+| `BR-OPS` — boot & degraded modes | 8 | 8 | — | — | — |
+| **Total** | **87** | **86** | **—** | **—** | **1** |
 
 The client's own rules are counted in the frontend registry, not here.
 
@@ -48,9 +49,9 @@ negative — those are cited as *fake fidelity* against the rule they protect �
 and `fakes/fakes_test.go::TestFakeErrorInjection`, which exercises the test
 helper itself and backs no product rule.
 
-The shape of the gaps: the **domain and the use cases are thoroughly covered**;
-what is not covered is everything at the **edges** — process boot and config,
-and the multipart upload endpoint.
+Every rule in this file is `covered`. The one row that is not is
+`BR-SALE-005`, a known bug whose divergence is pinned by a test rather than
+fixed — that is a product decision, not a testing one.
 
 ## Conventions
 
@@ -79,10 +80,10 @@ and the multipart upload endpoint.
 
 | ID | Rule | Enforced in | Status | Proof |
 |---|---|---|---|---|
-| BR-ITEM-001 | An item's name is required, 1–300 characters | routes (`items.go` schema), PWA | gap | Nothing posts an empty or 301-char name |
+| BR-ITEM-001 | An item's name is required, 1–300 characters | routes (`items.go` schema), PWA | covered | `routes/admin_contract_integration_test.go::TestItemNameIsRequiredAndBounded` [i] — missing, empty and 301-char names are 422; 300 is accepted |
 | BR-ITEM-002 | Every item belongs to the single builtin owner, resolved once per create | app `items.go`, ent `owner_repo.go` | covered | `app/items_test.go::TestCreateAttributesTheItemToTheBuiltinOwner` [u]; `routes/api_integration_test.go::TestEnsureOwnerIdempotent` [i] |
 | BR-ITEM-003 | An item with no status given is created as `draft`, with no listing timestamps | app `items.go`, ent schema default | covered | `app/items_test.go::TestCreateStatusRules` [u] |
-| BR-ITEM-004 | Money is stored as USD cents (int64); no float prices anywhere | domain, ent schema | partial | Exercised throughout (`TestMarkSoldRecordsTheSale` [u], `TestSaleCorrections` [i]) but never asserted as a rule |
+| BR-ITEM-004 | Money is stored as USD cents (int64); no float prices anywhere | domain, ent schema | covered | `routes/admin_contract_integration_test.go::TestMoneyIsIntegerCents` [i] — cents survive a create/read round-trip unchanged, and a float price is refused by the schema rather than truncated. Also exercised throughout (`TestMarkSoldRecordsTheSale` [u], `TestSaleCorrections` [i]) |
 | BR-ITEM-005 | `measurement_unit` is `inch` or `cm`; unknown and empty are rejected; absent leaves the stored value | domain `item.go`, app `items.go` | covered | `domain/item_test.go::TestParseMeasurementUnit` [u]; `app/items_test.go::TestMeasurementUnitIsParsedFromTheWire` [u] |
 | BR-ITEM-006 | `notes` and `whatnot_number` are tri-state: absent leaves, `""` clears to NULL, a value sets | domain `item_patch.go`, app `items.go` | covered | `domain/item_patch_test.go::TestClearable` [u]; `app/items_test.go::TestUpdateAppliesTheClearableTriState` [u]; `fakes/fakes_test.go::TestItemRepoUpdateAppliesTheTriState` [u]; `routes/api_integration_test.go::TestClearFieldsWithEmptyString` [i] |
 | BR-ITEM-007 | On create, a blank `notes`/`whatnot_number` is dropped, never stored as `""` | domain `ClearableString.Stored`, app | covered | `domain/item_patch_test.go::TestClearableStored` [u]; `app/items_test.go::TestCreateDropsBlankNotesAndWhatnotNumber` [u] |
@@ -90,7 +91,7 @@ and the multipart upload endpoint.
 | BR-ITEM-009 | Unknown `selling_place_ids` / `label_ids` are rejected, naming the offending list | app `items.go` | covered | `app/items_test.go::TestCreateRejectsUnknownEdges` [u] |
 | BR-ITEM-010 | An unparseable status is reported before unknown edge ids | app `items.go` (ordering) | covered | `app/items_test.go::TestCreateRejectsAnUnparseableStatusBeforeCheckingEdges` [u] |
 | BR-ITEM-011 | On update, a nil edge list leaves the set alone; a non-nil one replaces it wholesale | app `items.go` | covered | `app/items_test.go::TestUpdateReplacesEdgeSetsOnlyWhenSent` [u]; `fakes/fakes_test.go::TestItemRepoUpdateReplacesEdgeSetsWholesale` [u] |
-| BR-ITEM-012 | The admin list returns live items newest first, narrowed by name / place / label / Whatnot number / status; an invalid status is rejected | app `items.go`, ent `item_repo.go` | partial | `app/items_test.go::TestListFiltersAndRejectsABadStatus` [u]; `fakes/fakes_test.go::TestItemRepoListIsNewestFirstAndFiltered` [u]. Against Postgres the filters are only exercised as hand-written Ent queries (`TestItemLifecycleWithEdgesAndSearch` [i]), **not** through `GET /admin/items`, so the adapter's filter transcription is unproven |
+| BR-ITEM-012 | The admin list returns live items newest first, narrowed by name / place / label / Whatnot number / status; an invalid status is rejected | app `items.go`, ent `item_repo.go` | covered | `app/items_test.go::TestListFiltersAndRejectsABadStatus` [u]; `fakes/fakes_test.go::TestItemRepoListIsNewestFirstAndFiltered` [u]; `routes/admin_contract_integration_test.go::TestAdminListFiltersThroughTheAPI` [i] drives every filter through `GET /admin/items` against Postgres, including two filters at once and a 422 for an unparseable status — the adapter's filter transcription is no longer proven only against fakes |
 | BR-ITEM-013 | A soft-deleted item disappears from every read path | ent, app | covered | `fakes/fakes_test.go::TestItemRepoSoftDeleteHidesFromReads` [u]; `routes/api_integration_test.go::TestDeleteOnlyNeverListedDrafts` [i]; `routes/public_catalog_integration_test.go::TestPublicItemsOnlyShowsListed` [i] |
 | BR-ITEM-014 | A response's `first_listed_at` falls back to `listed_at` for pre-column rows; the deletion rules read the raw column instead | domain `item.go` | covered | `domain/item_test.go::TestEffectiveFirstListedAt` [u] |
 | BR-ITEM-015 | An item response carries both names and ids for selling places and labels | domain `item.go`, routes | covered | `domain/item_test.go::TestItemEdgeAccessors` [u]; `routes/api_integration_test.go::TestItemLifecycleWithEdgesAndSearch` [i] |
@@ -116,7 +117,7 @@ and the multipart upload endpoint.
 | BR-SALE-002 | `POST /admin/items/{id}/sold` writes status, date, price and place together and touches nothing else | app `items.go`, routes | covered | `app/items_test.go::TestMarkSoldRecordsTheSale` [u]; `routes/api_integration_test.go::TestSaleCorrections` [i] |
 | BR-SALE-003 | An unknown `sold_place_id` is rejected with `unknown sold_place_id` | app `items.go` | covered | `app/items_test.go::TestUpdateRejectsAnUnknownSoldPlace` [u]; `routes/api_integration_test.go::TestSaleCorrections` [i] |
 | BR-SALE-004 | A recorded sale stays correctable by PATCH (price, date, place) without reopening the item | routes, app | covered | `routes/api_integration_test.go::TestSaleCorrections` [i] |
-| BR-SALE-005 | Creating an item with `status: sold` and a `sold_place_id` should store that place | app `items.go` | **known-bug** | The place is validated for presence but never stored — carried over from the pre-hexagonal handler. `routes/api_integration_test.go::TestSoldRequiresPlace` [i] locks in the 400 for a missing place; **nothing locks in the divergence itself** |
+| BR-SALE-005 | Creating an item with `status: sold` and a `sold_place_id` should store that place | app `items.go` | **known-bug** | The place is validated for presence but never stored — carried over from the pre-hexagonal handler. `routes/api_integration_test.go::TestSoldRequiresPlace` [i] locks in the 400 for a missing place, and `routes/admin_contract_integration_test.go::TestCreateAsSoldValidatesThePlaceButDoesNotStoreIt` [i] now pins the divergence itself — fixing the bug fails that test first, which is where the decision gets recorded |
 
 ### BR-DEL — deletion
 
@@ -134,20 +135,20 @@ and the multipart upload endpoint.
 
 | ID | Rule | Enforced in | Status | Proof |
 |---|---|---|---|---|
-| BR-PHOTO-001 | An upload over 15 MB is rejected | domain `image.go` | covered | `domain/image_test.go::TestValidateUpload` [u]; `app/images_test.go::TestUploadRejectsBadPayloads` [u] |
+| BR-PHOTO-001 | An upload over 15 MB is rejected | domain `image.go` | covered | `domain/image_test.go::TestValidateUpload` [u]; `app/images_test.go::TestUploadRejectsBadPayloads` [u]; `routes/item_images_integration_test.go::TestUploadOverTheCapIs413` [i] (413 over HTTP, nothing written to the store) |
 | BR-PHOTO-002 | Only `image/jpeg`, `image/png`, `image/webp` are accepted, matched case-insensitively | domain `image.go`, routes (multipart contentType) | covered | `domain/image_test.go::TestValidateUpload` [u]; `app/images_test.go::TestUploadRejectsBadPayloads` [u] |
 | BR-PHOTO-003 | Size is checked before type, so an oversize unsupported file reads as too large | domain `image.go` | covered | `domain/image_test.go::TestValidateUpload` [u] |
-| BR-PHOTO-004 | The object key is `items/<item-id>/<opaque-id><ext>`; the filename's extension wins, the content type's is the fallback | domain `ObjectKey` | covered | `domain/image_test.go::TestObjectKey` [u]; `app/images_test.go::TestUploadStoresTheObjectThenTheRow` [u] |
+| BR-PHOTO-004 | The object key is `items/<item-id>/<opaque-id><ext>`; the filename's extension wins, the content type's is the fallback | domain `ObjectKey` | covered | `domain/image_test.go::TestObjectKey` [u]; `app/images_test.go::TestUploadStoresTheObjectThenTheRow` [u]; `routes/item_images_integration_test.go::TestUploadItemImageOverHTTP` [i] |
 | BR-PHOTO-005 | The object is written before the row, so a failure leaves no row pointing at nothing | app `images.go` | covered | `app/images_test.go::TestUploadStoresTheObjectThenTheRow` [u] |
-| BR-PHOTO-006 | An upload against a missing or dead item is refused before storage is spent | app `images.go` | covered | `app/images_test.go::TestUploadNeedsTheItemToExist` [u] |
-| BR-PHOTO-007 | A new photo takes the next display order; lists come back in display order | app `images.go`, ent | covered | `app/images_test.go::TestUploadStoresTheObjectThenTheRow` + `TestListImagesReturnsFreshURLsInDisplayOrder` [u]; `fakes/fakes_test.go::TestItemImageRepoOrdersByDisplayOrder` [u] |
+| BR-PHOTO-006 | An upload against a missing or dead item is refused before storage is spent | app `images.go` | covered | `app/images_test.go::TestUploadNeedsTheItemToExist` [u]; `routes/item_images_integration_test.go::TestUploadToAMissingItemIsRefusedBeforeStorage` [i] (404, and nothing reaches the store) |
+| BR-PHOTO-007 | A new photo takes the next display order; lists come back in display order | app `images.go`, ent | covered | `app/images_test.go::TestUploadStoresTheObjectThenTheRow` + `TestListImagesReturnsFreshURLsInDisplayOrder` [u]; `fakes/fakes_test.go::TestItemImageRepoOrdersByDisplayOrder` [u]; `routes/item_images_integration_test.go::TestUploadedPhotosListInDisplayOrderWithURLs` [i] |
 | BR-PHOTO-008 | The cover is the first photo in display order, not the first uploaded | domain `Cover`, app | covered | `domain/image_test.go::TestCover` [u]; `app/items_test.go::TestViewCarriesPhotoCountAndCover` [u]; `routes/api_integration_test.go::TestListCarriesCoverImageURL` [i] |
-| BR-PHOTO-009 | View URLs are presigned and short-lived (15 minutes) | domain `PresignTTL`, `adapters/s3` | partial | URLs are asserted present and correct (`app/images_test.go::TestListImagesReturnsFreshURLsInDisplayOrder` [u]) but **no test asserts the TTL value** reaching the presigner |
+| BR-PHOTO-009 | View URLs are presigned and short-lived (15 minutes) | domain `PresignTTL`, `adapters/s3` | covered | `adapters/s3/store_test.go::TestViewURLPassesThePresignTTLThrough` [u] records what the store hands the presigner and pins it to 15 minutes; URLs themselves are asserted by `app/images_test.go::TestListImagesReturnsFreshURLsInDisplayOrder` [u] |
 | BR-PHOTO-010 | A presign failure surfaces as an error, never as an item with no cover | app, `adapters/s3` | covered | `app/images_test.go::TestPresignFailureIsReportedNotSwallowed` [u]; `adapters/s3/store_test.go::TestViewURLReportsPresignFailureAsInternal` [u] |
 | BR-PHOTO-011 | An internal presign host is rewritten to its public form exactly once, and only when both endpoints are configured | `adapters/s3/store.go` | covered | `adapters/s3/store_test.go::TestViewURLRewritesTheEndpoint` [u] |
-| BR-PHOTO-012 | Without object storage, listing and uploading photos report 503 rather than dereferencing a nil store | app `images.go` | covered | `app/images_test.go::TestUploadWithoutStorageIsUnavailable` + `TestListItemImagesWithoutStorageIsUnavailable` [u] |
+| BR-PHOTO-012 | Without object storage, listing and uploading photos report 503 rather than dereferencing a nil store | app `images.go` | covered | `app/images_test.go::TestUploadWithoutStorageIsUnavailable` + `TestListItemImagesWithoutStorageIsUnavailable` [u]; `routes/item_images_integration_test.go::TestPhotoRoutesWithoutStorageAre503` [i], which registers the routes deliberately — production would not (BR-OPS-005) — to prove the status mapping |
 | BR-PHOTO-013 | An empty filename is stored as NULL, never as `""` | domain `FilenameOrNil` | covered | `domain/image_test.go::TestFilenameOrNil` [u] |
-| BR-PHOTO-014 | `POST /admin/items/{id}/images` accepts a real multipart photo and buffers it in memory (the production image is `FROM scratch` and has no `/tmp`) | routes `item_images.go` | gap | The image routes are **never registered** in the integration harness — `RegisterItemImageRoutes` appears in no test. The 422 "cannot read multipart form" bug this rule exists for could recur undetected |
+| BR-PHOTO-014 | `POST /admin/items/{id}/images` accepts a real multipart photo and buffers it in memory (the production image is `FROM scratch` and has no `/tmp`) | routes `item_images.go` | covered | `routes/item_images_integration_test.go::TestUploadItemImageOverHTTP` [i] drives a real multipart POST end to end; `TestUploadLargePhotoNeverTouchesTheFilesystem` [i] is the regression: a 512 KiB photo with `TMPDIR` pointed at a directory that does not exist, which 422s with the 8 KiB default and passes only while the upload stays in memory. Both run on **humago**, the adapter production uses — `humatest` wires `humaflow`, whose `MultipartMaxMemory` is a different variable, so a humatest upload would pass while production still failed |
 | BR-PHOTO-015 | New objects go to the configured upload bucket | `adapters/s3/store.go` | covered | `adapters/s3/store_test.go::TestBucketIsTheConfiguredUploadTarget` [u]; `app/images_test.go::TestUploadStoresTheObjectThenTheRow` [u] |
 | BR-PHOTO-016 | Storage failures surface as internal domain errors, never as raw AWS errors | `adapters/s3/store.go` | covered | `adapters/s3/store_test.go::TestUploadAndDeletePassThroughAndWrapFailures` [u] |
 
@@ -173,10 +174,10 @@ and the multipart upload endpoint.
 |---|---|---|---|---|
 | BR-TAX-001 | The six builtin selling places are seeded at boot, idempotently | domain `BuiltinSellingPlaces`, app, ent | covered | `app/app_test.go::TestSeedBuiltinPlacesIsIdempotent` [u]; `fakes/fakes_test.go::TestSellingPlaceEnsureBuiltinsIsIdempotent` [u]; `routes/api_integration_test.go::TestSeedBuiltinSellingPlacesIdempotent` [i] |
 | BR-TAX-002 | A builtin the owner soft-deleted is not resurrected by the next boot seed | ent `selling_place_repo.go` | covered | `fakes/fakes_test.go::TestSellingPlaceEnsureBuiltinsIsIdempotent` [u]; `routes/api_integration_test.go::TestSeedBuiltinSellingPlacesIdempotent` [i] |
-| BR-TAX-003 | Place and label names are unique; a duplicate is refused | ent schema | partial | The DB constraint is proven (`routes/api_integration_test.go::TestSellingPlaceCRUD` [i], driving Ent directly). **The API's 409 mapping for a duplicate is never asserted** |
+| BR-TAX-003 | Place and label names are unique; a duplicate is refused | ent schema | covered | The DB constraint is proven by `routes/api_integration_test.go::TestSellingPlaceCRUD` [i] (driving Ent directly); `routes/admin_contract_integration_test.go::TestDuplicateTaxonomyNameIs409` [i] asserts the API answers 409 with the domain's "already exists" wording, for both places and labels |
 | BR-TAX-004 | Deleting a place or label is a soft delete; an unknown or empty id errors | app `app.go`, ent | covered | `app/app_test.go::TestLabelCRUD` + `TestSellingPlaceCRUD` [u]; `routes/api_integration_test.go::TestSellingPlaceCRUD` [i] |
 | BR-TAX-005 | A selling place with sales against it cannot be hard-deleted; the API's soft delete leaves the sale intact | ent (`ON DELETE RESTRICT`) | covered | `routes/api_integration_test.go::TestSoldPlaceCannotBeHardDeleted` [i] |
-| BR-TAX-006 | Create responses carry a JSON body — a bodyless huma response 204s and breaks every inline "Add place/label" | routes | partial | `routes/api_integration_test.go::TestCreateReturnsJSONBody` [i] covers places and labels; the item and sold endpoints are not re-checked for the same trap |
+| BR-TAX-006 | Create responses carry a JSON body — a bodyless huma response 204s and breaks every inline "Add place/label" | routes | covered | `routes/api_integration_test.go::TestCreateReturnsJSONBody` [i] covers places and labels; `routes/admin_contract_integration_test.go::TestEveryCreateReturnsAJSONBody` [i] adds the item create and the mark-sold endpoint, the two that were never re-checked |
 
 ### BR-SEC — access and trust boundaries
 
@@ -187,22 +188,29 @@ and the multipart upload endpoint.
 | BR-SEC-003 | Non-admin paths pass through untouched, and `/administrata` is not an admin path | cfaccess | covered | `cfaccess/cfaccess_test.go::TestConfiguredVerification` + `TestUnconfiguredModes` [u] |
 | BR-SEC-004 | Unconfigured + development leaves `/admin` open; unconfigured + production fails closed, including the bare `/admin` path | cfaccess | covered | `cfaccess/cfaccess_test.go::TestUnconfiguredModes` [u] |
 | BR-SEC-005 | Half-configured (team domain or AUD, not both) fails at construction, not at request time | cfaccess | covered | `cfaccess/cfaccess_test.go::TestNewConfigModes` [u] |
-| BR-SEC-006 | `/public/*` is never guarded — the shop front must work for anyone | cfaccess (path prefix) | partial | Only `/healthz` and `/items` are used as the non-admin examples; no test names a real `/public/*` path |
-| BR-SEC-007 | Secrets (`MAIN_DB_URL`, `REDIS_URL`) never reach the startup config log | cmd `config` (`json:"-"`) | gap | Nothing asserts the dumped config omits them |
+| BR-SEC-006 | `/public/*` is never guarded — the shop front must work for anyone | cfaccess (path prefix) | covered | `cfaccess/cfaccess_test.go::TestUnconfiguredModes` [u] passes `/public/items`, `/public/filters` and `/public/items/{id}/images` while the guard fails closed in production, and `TestConfiguredVerification` [u] passes them with no assertion present |
+| BR-SEC-007 | Secrets (`MAIN_DB_URL`, `REDIS_URL`) never reach the startup config log | cmd `config` (`json:"-"`) | covered | `cmd/app/config/config_test.go::TestSecretsNeverReachTheConfigLog` [u] marshals a config carrying credentialed DSNs and asserts neither the DSNs nor the password survive, while the non-secret fields still do |
 | BR-SEC-008 | An expired Access session re-authenticates instead of erroring: an `/admin/*` fetch answered with an Access redirect (`response.type === 'opaqueredirect'`, from `redirect: 'manual'`) reloads the page once per tab session so Cloudflare can serve its login page | PWA `src/api/client.ts` | covered | Proven client-side as `FE-API-002`/`FE-API-003`. The end-to-end round-trip against a real edge is still hand-verified only |
-| BR-SEC-009 | `/inventory*` navigations are never answered from the service-worker cache, so the Access login redirect always reaches the browser | `vite.config.ts` (`navigateFallbackDenylist`) | partial | The build config is asserted as `FE-PWA-001`; the generated `dist/sw.js` is still checked by hand |
+| BR-SEC-009 | `/inventory*` navigations are never answered from the service-worker cache, so the Access login redirect always reaches the browser | `vite.config.ts` (`navigateFallbackDenylist`) | covered | The build config is asserted as `FE-PWA-001`, and the **generated** `dist/sw.js` by `frontend/public_site/scripts/check-sw.mjs`, which runs in CI after the build (`task front-check-sw`) |
+
+### BR-API — the published wire contract
+
+| ID | Rule | Enforced in | Status | Proof |
+|---|---|---|---|---|
+| BR-API-001 | The OpenAPI document is generated from the registered routes and checked in, so a wire change is a reviewable diff rather than a blank screen in the PWA | `api/register.go`, `testing/openapi.json` | covered | `api/openapi_test.go::TestOpenAPIDocumentIsCurrent` [u] regenerates the document from the fullest wiring and fails when it differs from the checked-in file (`-update` rewrites it) |
+| BR-API-002 | The web client's calls, and the fields it reads and sends, match that document — neither side may drift alone | `testing/openapi.json`, PWA `src/api` | covered | `frontend/public_site/src/api/contract.test.ts` (`FE-API-013`) reads this file and asserts all 17 routes it calls exist, that every field the pages index into is present, that the public payload still omits the private ones, and that the filters and the multipart field name are as it sends them |
 
 ### BR-OPS — boot, configuration and degraded modes
 
 | ID | Rule | Enforced in | Status | Proof |
 |---|---|---|---|---|
-| BR-OPS-001 | `ENV` (development\|production) and `SERVER_PORT` are required; `MAIN_DB_URL` is required in production | cmd `config` | gap | `cmd/` has no test files at all |
-| BR-OPS-002 | `S3_BASE_ENDPOINT` without `S3_UPLOAD_BUCKET` is a boot error | cmd `main.go` | gap | Same — the guard lives in `imageStore()` and is untested |
-| BR-OPS-003 | With storage configured, boot pings (HeadBucket) the upload bucket and fails fast | cmd `main.go`, shared `aws_s3` | partial | The client's `Ping` is covered in the shared module (`environment/shared/golang/clients/aws_s3/client_test.go::TestPing`); main-api's boot wiring around it is not |
-| BR-OPS-004 | Without a database the server still boots and serves only the platform routes | cmd `main.go`, `api/register.go` | gap | Nothing constructs the server without an application |
-| BR-OPS-005 | Without object storage the photo routes are never registered, and `HasImageStore` is false — including on a nil `*Application` | app `app.go`, `api/register.go` | partial | `app/app_test.go::TestHasImageStore` + `TestNewFillsTheOptionalPorts` [u] prove the probe; **no test proves `NewServer` actually skips registration** |
-| BR-OPS-006 | The builtin place seed runs at boot and fails the process, so a broken seed surfaces at deploy time | cmd `main.go` | partial | The seed operation is covered (BR-TAX-001); the boot-time fail-fast is not |
-| BR-OPS-007 | Domain error kinds map to 400 / 404 / 409 / 413 / 503, and anything else is a 500 with no detail leaked | routes `errors.go`, domain | partial | Kind plumbing is covered (`domain/errors_test.go::TestKindOf`, `TestErrorIsMatchesOnKind` [u]; `app/items_test.go::TestRepositoryFailuresStayInternal` [u]) and 400/404/409 are asserted over HTTP in the integration suite. **413 and 503 are never asserted at the HTTP layer** |
+| BR-OPS-001 | `ENV` (development\|production) and `SERVER_PORT` are required; `MAIN_DB_URL` is required in production | cmd `config` | covered | `cmd/app/config/config_test.go::TestValidate` [u], table-driven over every branch: missing/unknown `ENV`, missing port, production without a database, and development booting without one |
+| BR-OPS-002 | `S3_BASE_ENDPOINT` without `S3_UPLOAD_BUCKET` is a boot error | cmd `main.go` | covered | `cmd/app/main_test.go::TestImageStoreNeedsABucketWhenTheEndpointIsSet` [u] — the guard returns before any AWS call, so the test needs no network |
+| BR-OPS-003 | With storage configured, boot pings (HeadBucket) the upload bucket and fails fast | cmd `main.go`, shared `aws_s3` | covered | `cmd/app/main_test.go::TestImageStoreFailsFastWhenTheBucketIsUnreachable` [u] points the endpoint at a closed port and asserts the wrapped "failed to reach object storage" boot error, bounded in time; the client's `Ping` itself is covered in the shared module (`environment/shared/golang/clients/aws_s3/client_test.go::TestPing`) |
+| BR-OPS-004 | Without a database the server still boots and serves only the platform routes | cmd `main.go`, `api/register.go` | covered | `api/register_test.go::TestWithoutAnApplicationOnlyPlatformRoutesAreServed` [u] builds the server with a nil application and asserts the OpenAPI paths are exactly `/healthz` |
+| BR-OPS-005 | Without object storage the photo routes are never registered, and `HasImageStore` is false — including on a nil `*Application` | app `app.go`, `api/register.go` | covered | `app/app_test.go::TestHasImageStore` + `TestNewFillsTheOptionalPorts` [u] prove the probe; `api/register_test.go::TestImageRoutesAreRegisteredOnlyWithStorage` [u] proves `NewServer` skips the upload path without a store and keeps every other route |
+| BR-OPS-006 | The builtin place seed runs at boot and fails the process, so a broken seed surfaces at deploy time | cmd `main.go` | covered | `cmd/app/main_test.go::TestSeedFailureAbortsTheBoot` [u] injects a failing places repository and asserts the wrapped boot error; `TestSeedSucceedsOnAFreshDatabase` [u] and `TestBootstrapFailsOnAnUnusableDatabaseURL` [u] cover the other two boot outcomes. `run()` now calls a `bootstrap()` seam so this is reachable |
+| BR-OPS-007 | Domain error kinds map to 400 / 404 / 409 / 413 / 503, and anything else is a 500 with no detail leaked | routes `errors.go`, domain | covered | Kind plumbing is covered (`domain/errors_test.go::TestKindOf`, `TestErrorIsMatchesOnKind` [u]; `app/items_test.go::TestRepositoryFailuresStayInternal` [u]); 400/404/409 are asserted over HTTP across the integration suite, 413/503 by `routes/item_images_integration_test.go::TestUploadOverTheCapIs413` + `TestPhotoRoutesWithoutStorageAre503` [i], and the 500 by `routes/admin_contract_integration_test.go::TestRepositoryFailureIs500WithoutDetail` [i], which closes the pool under a live server and asserts the driver error does not reach the body. **That test found a real leak**: huma attaches the cause to a non-`StatusError`'s `errors[]`, so `toHTTP` now returns a bare 500 and logs the cause (2026-09-16) |
 | BR-OPS-008 | The client-visible error message is written in the domain; the HTTP layer only picks the status code | domain, routes | covered | `domain/errors_test.go::TestErrorMessage` [u]; `domain/item_test.go::TestParseStatus` [u] pins the exact wire strings |
 
 ### BR-FLOW — rules the PWA owns
@@ -217,27 +225,20 @@ the transition — `BR-STATUS-008` is the rule that says so, and it stays here.
 
 ---
 
-## Gaps, ordered by what they cost
+## What is left
 
-1. **BR-PHOTO-014 — the upload endpoint is untested.** `RegisterItemImageRoutes`
-   is in no test. This is the one route that already broke in production (422,
-   multipart spill to a `/tmp` that does not exist in a `FROM scratch` image),
-   and nothing would catch it happening again. Highest value per test written.
-2. **The client suite stubs this API.** Every `FE-*` component test mocks
-   `@/api/client`, so a response shape this service changes would break the PWA
-   without breaking one of its tests. Nothing checks the two registries' view of
-   the wire agrees.
-3. **BR-OPS-001…006 — boot and config are untested.** `cmd/` has no tests: a bad
-   `ENV`, a storage endpoint with no bucket, or a no-database boot are all
-   unproven. Cheap to cover — they are pure functions behind small seams.
-4. **BR-ITEM-012 — admin list filters never run through the API against
-   Postgres.** The integration test writes its own Ent queries instead of
-   calling `GET /admin/items?place_id=…`, so the adapter's filter transcription
-   is only proven against fakes.
-5. **BR-TAX-003 / BR-OPS-007 — status-code mapping holes.** A duplicate name's
-   409 and the 413/503 kinds are never asserted over HTTP.
-6. **BR-SEC-007, BR-ITEM-001, BR-ITEM-004, BR-PHOTO-009** — small, individually
-   cheap assertions that nothing currently makes.
+Nothing is a `gap`. Two things are worth naming anyway:
+
+1. **BR-SALE-005 — the known bug is pinned, not fixed.** Creating an item
+   directly as `sold` validates the place and then drops it. A product
+   decision: store it, or declare create-as-sold unsupported. The test fails
+   the day someone changes it, which is when the decision gets recorded.
+2. **No browser-level E2E.** The contract file (`BR-API-001`/`002`) and the
+   service-worker check (`BR-SEC-009`) closed the two gaps that did not need
+   one. What a browser would still add: a real Cloudflare Access expiry
+   round-trip, a real iOS HEIC through the canvas pass, and the PWA install
+   path. That needs Playwright plus a running stack in CI — a standing cost,
+   worth taking on its own merits rather than as a footnote here.
 
 ## Known divergences
 
@@ -286,5 +287,8 @@ it does.
 | 5 | Create responses carry a JSON body | Regression fix: bodyless huma responses 204'd and broke every inline "Add place/label" (BR-TAX-006) |
 | 6 | Public catalog endpoints | The whole `BR-CAT` area, including the raw-JSON-key assertions that keep private fields off the wire |
 | 7 | Ports-and-adapters refactor (`docs/plans/hexagonal-main-api.md`) | Added the unit level the `api` package never had: domain rules became pure functions testable without Postgres or S3. The 21 integration tests were the behaviour oracle and their assertions did not change |
+| 12 | Contract and the last edges (2026-09-16) | `BR-API`, a new area: the OpenAPI document is generated and checked in, and the web client tests its own calls against that file, so the two suites can no longer agree only with themselves. `run()` grew a `bootstrap()` seam that made `BR-OPS-006` reachable, and the 500-over-HTTP test found a real leak in `toHTTP` |
+| 11 | Edges covered (2026-09-16) | The five remaining `gap` rows and five `partial` ones closed in one pass: `cmd/` got its first tests (config validation, the secrets-in-logs guard, the storage boot guards), `api/register.go` its first (nil application, storage-gated photo routes), and the admin API a contract suite driving the list filters, the name bounds, integer cents, duplicate-name 409s and every create's JSON body through Postgres. `BR-SALE-005`'s divergence is pinned by a test that fails if someone fixes it |
+| 10 | Photo upload route covered (2026-09-16) | `BR-PHOTO-014`, the last `gap` in `BR-PHOTO` and the highest-value one in the file: four integration tests on a real `httptest` server through the humago adapter, including a `TMPDIR`-based regression for the `FROM scratch` 422. Two more on the same harness closed `BR-OPS-007`'s 413/503 holes, the last status codes the HTTP layer had never proved it maps |
 | 9 | Frontend test suite (2026-09-16) | `BR-FLOW` left this file for `frontend/public_site/testing/REGISTRY.md`; `BR-SEC-008`/`BR-SEC-009` gained their first real proofs there |
 | 8 | `service` merged into `app` | Structural only. Backfilled the untested public surface: `New` defaults, `HasImageStore` on a nil application, labels/places CRUD, measurement-unit parsing, `ListItemImages` without storage |

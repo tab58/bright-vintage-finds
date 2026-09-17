@@ -173,7 +173,7 @@ decides what rebuilds:
 | Changed path | Triggers |
 |---|---|
 | `backend/main-api/**` | unit tests -> release -> image -> deploy API |
-| `frontend/public_site/**` | release -> image -> deploy frontend |
+| `frontend/public_site/**` | unit tests -> release -> image -> deploy frontend |
 | anything else (CI, docs, AGENTS.md) | nothing builds |
 
 Per service the pipeline is: semantic-release (tags `main-api/v*` or

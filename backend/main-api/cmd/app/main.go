@@ -56,15 +56,9 @@ func run() error {
 	// application at all, and only the platform routes are served.
 	var application *app.Application
 	if cfg.MainDBURL != "" {
-		application, err = inventoryApp(cfg.MainDBURL, store)
+		application, err = bootstrap(cfg.MainDBURL, store)
 		if err != nil {
 			return err
-		}
-
-		// Seed the builtin selling places; fail-fast so a broken seed surfaces
-		// at deploy time, not when the intake UI first loads.
-		if err := application.SeedBuiltinPlaces(context.Background()); err != nil {
-			return fmt.Errorf("failed to seed selling places: %w", err)
 		}
 	}
 
@@ -84,6 +78,29 @@ func run() error {
 	// ponytail: no signal-based graceful shutdown yet; add signal.NotifyContext
 	// + srv.Shutdown when deploys need drain
 	return <-errCh
+}
+
+// bootstrap opens the inventory database and seeds what the product needs
+// before it can serve a request. Every failure here aborts the boot, so a bad
+// deploy is visible at deploy time rather than on the owner's first tap.
+func bootstrap(dbURL string, store ports.ImageStore) (*app.Application, error) {
+	application, err := inventoryApp(dbURL, store)
+	if err != nil {
+		return nil, err
+	}
+	if err := seedBuiltins(application); err != nil {
+		return nil, err
+	}
+	return application, nil
+}
+
+// seedBuiltins seeds the builtin selling places; fail-fast so a broken seed
+// surfaces at deploy time, not when the intake UI first loads.
+func seedBuiltins(application *app.Application) error {
+	if err := application.SeedBuiltinPlaces(context.Background()); err != nil {
+		return fmt.Errorf("failed to seed selling places: %w", err)
+	}
+	return nil
 }
 
 // imageStore builds the object storage adapter and checks the bucket is

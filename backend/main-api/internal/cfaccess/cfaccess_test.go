@@ -129,6 +129,11 @@ func TestUnconfiguredModes(t *testing.T) {
 		{"production fails closed on admin path", false, "/admin/items", false, http.StatusUnauthorized},
 		{"production fails closed on bare admin path", false, "/admin", false, http.StatusUnauthorized},
 		{"production leaves public path open", false, "/healthz", true, 0},
+		// The shop front must work for anyone, so /public/* is never guarded —
+		// not even when the admin guard is failing closed.
+		{"production leaves the public catalog open", false, "/public/items", true, 0},
+		{"production leaves the public filters open", false, "/public/filters", true, 0},
+		{"production leaves public item photos open", false, "/public/items/abc/images", true, 0},
 		{"production leaves admin-prefixed word open", false, "/administrata", true, 0},
 	}
 
@@ -180,6 +185,8 @@ func TestConfiguredVerification(t *testing.T) {
 		wantNext  bool
 	}{
 		{"non-admin path passes without assertion", "/items", "", true},
+		{"public catalog passes without assertion", "/public/items", "", true},
+		{"public item photos pass without assertion", "/public/items/abc/images", "", true},
 		{"valid assertion on admin path", "/admin/items", signToken(t, key, validClaims()), true},
 		{"missing assertion on admin path", "/admin/items", "", false},
 		{"expired token", "/admin/items", signToken(t, key, jwt.MapClaims{

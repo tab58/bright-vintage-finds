@@ -35,3 +35,13 @@ jobs:
       - name: Run unit tests with coverage
         working-directory: ${{ inputs.app-path }}
         run: bun run test:coverage
+
+      # The PWA rules are only real in the built worker: vite.config.ts states
+      # the intent, dist/sw.js is what ships to the phone.
+      - name: Build
+        working-directory: ${{ inputs.app-path }}
+        run: bun run build
+
+      - name: Check the generated service worker
+        working-directory: ${{ inputs.app-path }}
+        run: bun run check:sw

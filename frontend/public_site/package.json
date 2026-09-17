@@ -11,7 +11,9 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "check:sw": "node scripts/check-sw.mjs",
+    "verify": "tsc -b && vitest run --coverage && bun run build && bun run check:sw"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
