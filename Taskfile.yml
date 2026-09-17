@@ -14,6 +14,18 @@ tasks:
     cmds:
       - bun run dev
 
+  # Runs the frontend unit + component tests (Vitest, jsdom)
+  front-test:
+    dir: frontend/public_site
+    cmds:
+      - bun run test {{.CLI_ARGS}}
+
+  # Runs the frontend tests with coverage, enforcing the thresholds in vite.config.ts
+  front-test-coverage:
+    dir: frontend/public_site
+    cmds:
+      - bun run test:coverage
+
   # Pulls down the local docker environment (can specify optionally a single container name)
   # usage: task down -- <container-name>
   down:

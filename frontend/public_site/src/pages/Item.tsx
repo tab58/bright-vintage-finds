@@ -27,7 +27,23 @@ import {
   type ItemFields,
 } from '@/components/item-fields';
 import { ListItDialog } from '@/components/list-it-dialog';
-import { shortDuration } from '@/components/duration';
+import { itemSubtitle } from '@/inventory/display';
+import {
+  canAddPhotos as photosEditable,
+  canDelete as deletable,
+  canList as listable,
+  isReadOnly,
+  STATUS_LABEL,
+} from '@/inventory/rules';
+import {
+  CUSTOM_PLACE,
+  isSaleReady,
+  resolvePlaceId,
+  saleDefaults,
+  toSaleBody,
+  type SaleDraft,
+} from '@/inventory/sale';
+import { centsToInput } from '@/lib/money';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -61,13 +77,6 @@ import {
 // picker, which beats any custom listbox.
 const selectClass =
   'h-11 w-full rounded-md border bg-transparent px-3 text-[15px] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50';
-
-const STATUS_LABEL: Record<ItemStatus, string> = {
-  draft: 'Draft',
-  listed: 'Active',
-  sold: 'Sold',
-  archived: 'Archived',
-};
 
 const STATUS_STYLE: Record<ItemStatus, string> = {
   draft: 'bg-secondary text-secondary-foreground',
@@ -125,9 +134,7 @@ export default function ItemPage() {
     setFields(fieldsFromItem(it));
     setCheckedPlaces(new Set(it.selling_place_ids));
     setCheckedLabels(new Set(it.label_ids));
-    setSoldPrice(
-      it.sold_price_cents != null ? (it.sold_price_cents / 100).toFixed(2) : '',
-    );
+    setSoldPrice(centsToInput(it.sold_price_cents));
     setSoldAt(it.sold_at?.slice(0, 10) ?? '');
   }
 
@@ -181,17 +188,10 @@ export default function ItemPage() {
     );
   }
 
-  // Sold and archived items are records, not forms: nothing on them is editable.
-  const readOnly = item.status === 'sold' || item.status === 'archived';
-  // Photos stay editable while the item is still a draft; once listed it is
-  // out in the world and the pictures are part of the listing.
-  const canAddPhotos = item.status === 'draft';
-  // Deletable: a draft that never went out, or anything already archived —
-  // archiving is the deliberate step before disposal. The API enforces it too.
-  const canDelete =
-    item.status === 'archived' ||
-    (item.status === 'draft' && !item.first_listed_at);
-  const canList = checkedPlaces.size > 0;
+  const readOnly = isReadOnly(item);
+  const canAddPhotos = photosEditable(item);
+  const canDelete = deletable(item);
+  const canList = listable(checkedPlaces);
 
   function toggle(
     set: Set<string>,
@@ -236,14 +236,7 @@ export default function ItemPage() {
     }
   }
 
-  const subtitle =
-    item.status === 'listed' && item.listed_at
-      ? `Listed ${shortDuration(item.listed_at)} ago`
-      : item.status === 'sold' && item.sold_at
-        ? `Sold ${item.sold_at.slice(0, 10)}${item.first_listed_at ? ` · ${shortDuration(item.first_listed_at, item.sold_at)} to sell` : ''}`
-        : item.whatnot_number
-          ? `WN ${item.whatnot_number}`
-          : 'No Whatnot number';
+  const subtitle = itemSubtitle(item);
 
   return (
     <div className="min-h-dvh bg-muted/40">
@@ -681,10 +674,6 @@ export default function ItemPage() {
   );
 }
 
-// Sentinel for the "Custom…" option: picking it reveals a name field, and
-// confirming creates a real selling place so the sale keeps its FK.
-const CUSTOM_PLACE = '__custom__';
-
 function SaleRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b py-2 last:border-b-0">
@@ -716,40 +705,24 @@ function MarkSoldDialog({
     sold_place_id: string;
   }) => Promise<void>;
 }) {
-  const [price, setPrice] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [placeId, setPlaceId] = useState(defaultPlaceId);
+  const [draft, setDraft] = useState<SaleDraft>(() =>
+    saleDefaults(defaultPlaceId, defaultPriceCents),
+  );
   const [customName, setCustomName] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { price, date, placeId } = draft;
 
   useEffect(() => {
     if (open) {
-      setPlaceId(defaultPlaceId);
-      setPrice(
-        defaultPriceCents != null ? (defaultPriceCents / 100).toFixed(2) : '',
-      );
+      setDraft(saleDefaults(defaultPlaceId, defaultPriceCents));
       setCustomName('');
       setError(null);
     }
   }, [open, defaultPlaceId, defaultPriceCents]);
 
   const custom = placeId === CUSTOM_PLACE;
-  const ready =
-    price !== '' && (custom ? customName.trim() !== '' : placeId !== '');
-
-  // Re-use a place that already exists under that name rather than tripping
-  // the unique-name constraint with a near-duplicate.
-  async function resolvePlaceId(): Promise<string> {
-    if (!custom) return placeId;
-    const name = customName.trim();
-    const existing = places.find(
-      (p) => p.name.toLowerCase() === name.toLowerCase(),
-    );
-    if (existing) return existing.id;
-    const created = await onCreatePlace(name);
-    return created.id;
-  }
+  const ready = isSaleReady(draft, customName);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -764,7 +737,7 @@ function MarkSoldDialog({
               id="sale-place"
               className={selectClass}
               value={placeId}
-              onChange={(e) => setPlaceId(e.target.value)}
+              onChange={(e) => setDraft({ ...draft, placeId: e.target.value })}
             >
               <option value="">Choose a place…</option>
               {places.map((p) => (
@@ -803,7 +776,9 @@ function MarkSoldDialog({
                   inputMode="decimal"
                   placeholder="0.00"
                   value={price}
-                  onChange={(e) => setPrice(e.target.value)}
+                  onChange={(e) =>
+                    setDraft({ ...draft, price: e.target.value })
+                  }
                 />
               </div>
             </div>
@@ -814,7 +789,7 @@ function MarkSoldDialog({
                 type="date"
                 className="h-11"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => setDraft({ ...draft, date: e.target.value })}
               />
             </div>
           </div>
@@ -827,11 +802,13 @@ function MarkSoldDialog({
             onClick={async () => {
               setSaving(true);
               try {
-                await onConfirm({
-                  sold_at: new Date(date).toISOString(),
-                  sold_price_cents: Math.round(parseFloat(price) * 100),
-                  sold_place_id: await resolvePlaceId(),
-                });
+                const placeId = await resolvePlaceId(
+                  draft,
+                  customName,
+                  places,
+                  onCreatePlace,
+                );
+                await onConfirm(toSaleBody(draft, placeId));
               } catch (e) {
                 setError(String(e));
               } finally {

@@ -424,7 +424,8 @@ For anyone changing behaviour — the rule belongs in exactly one of these:
 |---|---|
 | Status parsing, listing timestamps, sold-needs-a-place, deletion rules, upload validation, object keys, cover selection, page-size clamping, error wording | `backend/main-api/internal/app/domain` |
 | Use cases that sequence those rules over storage | package `app` (`internal/app/{app,items,catalog,images}.go`) |
-| Which moves are *offered*, when a price is demanded, read-only vs editable, batch intake behaviour | the PWA (`frontend/public_site/src/pages`) |
+| Which moves are *offered*, when a price is demanded, read-only vs editable, sale defaults, status grouping | the PWA's `frontend/public_site/src/inventory` (`rules.ts`, `sale.ts`, `display.ts`) and `src/lib/money.ts` |
+| Batch intake behaviour, photo staging, what each screen shows | the PWA's `frontend/public_site/src/pages` and `src/components` |
 | Wire shape, status codes, public field allow-list | `backend/main-api/api/routes` |
 | Row mapping, query transcription | `internal/app/adapters/ent` |
 

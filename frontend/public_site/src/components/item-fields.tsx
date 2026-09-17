@@ -3,6 +3,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { centsToInput, inputToCents } from '@/lib/money';
 import type { Item, ItemBody } from '../api/client';
 
 // The item form, shared by intake and the item detail page so both show the
@@ -45,14 +46,8 @@ const num = (v?: number) => (v != null ? String(v) : '');
 export function fieldsFromItem(it: Item): ItemFields {
   return {
     name: it.name,
-    cost:
-      it.acquisition_cost_cents != null
-        ? (it.acquisition_cost_cents / 100).toFixed(2)
-        : '',
-    listPrice:
-      it.listing_price_cents != null
-        ? (it.listing_price_cents / 100).toFixed(2)
-        : '',
+    cost: centsToInput(it.acquisition_cost_cents),
+    listPrice: centsToInput(it.listing_price_cents),
     purchasedAt: it.purchased_at?.slice(0, 10) ?? '',
     length: num(it.length),
     width: num(it.width),
@@ -71,15 +66,11 @@ export function fieldsFromItem(it: Item): ItemFields {
 export function fieldsToBody(f: ItemFields): ItemBody {
   return {
     name: f.name.trim(),
-    acquisition_cost_cents: f.cost
-      ? Math.round(parseFloat(f.cost) * 100)
-      : undefined,
+    acquisition_cost_cents: inputToCents(f.cost),
     // ponytail: emptying the field leaves the stored price alone rather than
     // clearing it, same as `Paid` — the API reads an absent number as "don't
     // touch". Clearing needs an empty-string convention like applyItemClears.
-    listing_price_cents: f.listPrice
-      ? Math.round(parseFloat(f.listPrice) * 100)
-      : undefined,
+    listing_price_cents: inputToCents(f.listPrice),
     purchased_at: f.purchasedAt
       ? new Date(f.purchasedAt).toISOString()
       : undefined,

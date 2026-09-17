@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { centsToInput, inputToCents, isPositivePrice } from '@/lib/money';
 
 // Asking for the price is the point of this dialog: an item goes on the shop
 // front the moment it is listed, so it cannot go out without one. Shared by the
@@ -33,15 +34,13 @@ export function ListItDialog({
 
   useEffect(() => {
     if (open) {
-      setPrice(
-        defaultPriceCents != null ? (defaultPriceCents / 100).toFixed(2) : '',
-      );
+      setPrice(centsToInput(defaultPriceCents));
       setError(null);
     }
   }, [open, defaultPriceCents]);
 
-  const cents = Math.round(parseFloat(price) * 100);
-  const ready = Number.isFinite(cents) && cents > 0;
+  const cents = inputToCents(price);
+  const ready = isPositivePrice(cents);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -76,6 +75,7 @@ export function ListItDialog({
             className="h-11 w-full"
             disabled={!ready || saving}
             onClick={async () => {
+              if (!isPositivePrice(cents)) return;
               setSaving(true);
               try {
                 await onConfirm(cents);

@@ -1,9 +1,10 @@
 # main-api business rule registry
 
 Every business rule this product enforces, where it is enforced, and the test
-that proves it. This is the coverage record for `backend/main-api` **and** for
-the rules the inventory PWA owns, because a rule enforced only in the client is
-still a rule — and, today, an untested one.
+that proves it. This is the coverage record for `backend/main-api`. The rules
+the web client owns have their own record in
+[`frontend/public_site/testing/REGISTRY.md`](../../../frontend/public_site/testing/REGISTRY.md)
+(`FE-*`), which took over this file's `BR-FLOW` area on 2026-09-16.
 
 Supersedes `backend/main-api/test-cases.md` (folded in and deleted, 2026-09-16).
 Behaviour itself is described in [`docs/agents/FUNCTIONAL_DESIGN.md`](../../../docs/agents/FUNCTIONAL_DESIGN.md);
@@ -15,7 +16,7 @@ this file does not restate it, it enumerates and tracks it.
 |---|---|---|
 | **unit** | `go test`, in-memory ports from `internal/app/ports/fakes`, no Docker, no network | `task run-unit-tests` |
 | **integration** | `//go:build integration` in `api/routes/`, real Postgres (local Docker stack), API driven through `humatest`; object storage is a local stub, not floci | `task up`, then `task run-integration-tests` |
-| **E2E** | Nothing exists. No browser suite, no API-level flow suite, and the frontend has **no test tooling at all** | — |
+| **E2E** | Nothing exists. No browser suite and no API-level flow suite. The frontend has its own Vitest unit + component suite (`FE-*`), which stubs this API rather than calling it | — |
 
 ## Coverage snapshot (2026-09-16)
 
@@ -33,10 +34,11 @@ package `app` 40, `ports/fakes` 11, `adapters/s3` 4, `internal/cfaccess` 3,
 | `BR-PHOTO` — photos | 16 | 14 | 1 | 1 | — |
 | `BR-CAT` — public catalog | 11 | 11 | — | — | — |
 | `BR-TAX` — places & labels | 6 | 4 | 2 | — | — |
-| `BR-SEC` — access | 9 | 5 | 1 | 3 | — |
+| `BR-SEC` — access | 9 | 6 | 2 | 1 | — |
 | `BR-OPS` — boot & degraded modes | 8 | 1 | 4 | 3 | — |
-| `BR-FLOW` — PWA-enforced | 11 | — | — | 11 | — |
-| **Total** | **96** | **66** | **10** | **19** | **1** |
+| **Total** | **85** | **67** | **11** | **6** | **1** |
+
+The client's own rules are counted in the frontend registry, not here.
 
 Every test function maps to at least one rule except two kinds of scaffolding:
 the `ports/fakes` suite, which proves the **in-memory fakes reproduce Postgres
@@ -48,7 +50,7 @@ helper itself and backs no product rule.
 
 The shape of the gaps: the **domain and the use cases are thoroughly covered**;
 what is not covered is everything at the **edges** — process boot and config,
-the multipart upload endpoint, and every rule the client enforces.
+and the multipart upload endpoint.
 
 ## Conventions
 
@@ -104,7 +106,7 @@ the multipart upload endpoint, and every rule the client enforces.
 | BR-STATUS-005 | Going back to `draft` clears `listed_at` and leaves `first_listed_at` | domain `item_rules.go` | covered | `domain/item_rules_test.go::TestPlanStatusChange` [u]; `app/items_test.go::TestUpdateStatusTimestamps` [u]; `routes/api_integration_test.go::TestItemStatusFlow` [i] |
 | BR-STATUS-006 | Archiving touches no timestamps, from either draft or listed | domain `item_rules.go` | covered | `domain/item_rules_test.go::TestPlanStatusChange` [u]; `app/items_test.go::TestUpdateStatusTimestamps` [u]; `routes/api_integration_test.go::TestItemStatusFlow` [i] |
 | BR-STATUS-007 | An item created directly as `listed` counts as a first listing | domain `PlanCreateStatus` | covered | `domain/item_rules_test.go::TestPlanCreateStatus` [u]; `app/items_test.go::TestCreateStatusRules` [u] |
-| BR-STATUS-008 | The API validates the status *value* but not the *transition* — the flow is the client's (see `BR-FLOW`) | routes, app | covered | `routes/api_integration_test.go::TestItemStatusFlow` [i] drives every move the PWA offers, plus a rejected value |
+| BR-STATUS-008 | The API validates the status *value* but not the *transition* — the flow is the client's (see the frontend registry's `FE-FLOW`) | routes, app | covered | `routes/api_integration_test.go::TestItemStatusFlow` [i] drives every move the PWA offers, plus a rejected value |
 
 ### BR-SALE — recording and correcting a sale
 
@@ -187,8 +189,8 @@ the multipart upload endpoint, and every rule the client enforces.
 | BR-SEC-005 | Half-configured (team domain or AUD, not both) fails at construction, not at request time | cfaccess | covered | `cfaccess/cfaccess_test.go::TestNewConfigModes` [u] |
 | BR-SEC-006 | `/public/*` is never guarded — the shop front must work for anyone | cfaccess (path prefix) | partial | Only `/healthz` and `/items` are used as the non-admin examples; no test names a real `/public/*` path |
 | BR-SEC-007 | Secrets (`MAIN_DB_URL`, `REDIS_URL`) never reach the startup config log | cmd `config` (`json:"-"`) | gap | Nothing asserts the dumped config omits them |
-| BR-SEC-008 | An expired Access session re-authenticates instead of erroring: an `/admin/*` fetch answered with an Access redirect (`response.type === 'opaqueredirect'`, from `redirect: 'manual'`) reloads the page once per tab session so Cloudflare can serve its login page | PWA `src/api/client.ts` | gap | The frontend has no test tooling; verified by hand only |
-| BR-SEC-009 | `/inventory*` navigations are never answered from the service-worker cache, so the Access login redirect always reaches the browser | `vite.config.ts` (`navigateFallbackDenylist`) | gap | The frontend has no test tooling; asserted by hand against the generated `dist/sw.js` |
+| BR-SEC-008 | An expired Access session re-authenticates instead of erroring: an `/admin/*` fetch answered with an Access redirect (`response.type === 'opaqueredirect'`, from `redirect: 'manual'`) reloads the page once per tab session so Cloudflare can serve its login page | PWA `src/api/client.ts` | covered | Proven client-side as `FE-API-002`/`FE-API-003`. The end-to-end round-trip against a real edge is still hand-verified only |
+| BR-SEC-009 | `/inventory*` navigations are never answered from the service-worker cache, so the Access login redirect always reaches the browser | `vite.config.ts` (`navigateFallbackDenylist`) | partial | The build config is asserted as `FE-PWA-001`; the generated `dist/sw.js` is still checked by hand |
 
 ### BR-OPS — boot, configuration and degraded modes
 
@@ -205,23 +207,13 @@ the multipart upload endpoint, and every rule the client enforces.
 
 ### BR-FLOW — rules the PWA owns
 
-Every rule in this area is a **gap**: `frontend/public_site` has no test runner,
-no spec files, and no E2E suite. They are listed so the exposure is visible and
-so an E2E pass has a target list — not to imply they are checked anywhere.
+Moved to [`frontend/public_site/testing/REGISTRY.md`](../../../frontend/public_site/testing/REGISTRY.md)
+on 2026-09-16 and renumbered there (`FE-FLOW`, `FE-LIST`, `FE-SALE`,
+`FE-INTAKE`, `FE-PHOTO`). The eleven rules this area listed as gaps are now
+covered by that suite; the ids are not reused here.
 
-| ID | Rule | Enforced in |
-|---|---|---|
-| BR-FLOW-001 | The moves offered per status: draft → list/archive; listed → mark sold/unlist/archive; sold → none; archived → restore | `pages/Inventory.tsx` (`MOVES`), `pages/Item.tsx` |
-| BR-FLOW-002 | Listing is blocked until the item has at least one selling place, with an explanation rather than a dead button | `pages/Item.tsx`, `pages/Inventory.tsx` |
-| BR-FLOW-003 | Listing prompts for a list price greater than zero and sends it with the status change — a listed item is on the shop front immediately | `components/list-it-dialog.tsx` |
-| BR-FLOW-004 | Mark-sold defaults to the listing price, today's date and the item's first selling place; "Custom…" creates a real place before recording the sale | `pages/Item.tsx` (`MarkSoldDialog`) |
-| BR-FLOW-005 | Sold and archived items are records: nothing on them is editable | `pages/Item.tsx` (`readOnly`) |
-| BR-FLOW-006 | Photos can be added only while the item is a draft | `pages/Item.tsx` (`canAddPhotos`) |
-| BR-FLOW-007 | Delete is offered only for never-listed drafts and archived items, behind a confirm dialog | `pages/Item.tsx`, `pages/Inventory.tsx` |
-| BR-FLOW-008 | Item details stay read-only until "Edit details"; cancel restores the loaded values | `pages/Item.tsx` (`editing`) |
-| BR-FLOW-009 | Batch intake: saving clears the form, keeps places/labels ticked, counts the batch, and a failed photo upload never fails the saved item | `pages/Intake.tsx` |
-| BR-FLOW-010 | Every photo is converted and resized client-side (≤1600 px, JPEG q0.82) before upload, so iOS HEIC never reaches the API | `components/image-upload.ts` |
-| BR-FLOW-011 | The shop grid debounces search by 300 ms, restarts paging on any filter change, and shows "Show more" only when a cursor exists | `components/shop/catalog.tsx` |
+The client still owns the flow and this API still validates only the value, not
+the transition — `BR-STATUS-008` is the rule that says so, and it stays here.
 
 ---
 
@@ -231,11 +223,10 @@ so an E2E pass has a target list — not to imply they are checked anywhere.
    is in no test. This is the one route that already broke in production (422,
    multipart spill to a `/tmp` that does not exist in a `FROM scratch` image),
    and nothing would catch it happening again. Highest value per test written.
-2. **BR-FLOW-001…011 — no frontend tests exist.** Every flow rule that protects
-   the owner from a bad move lives only in the PWA. Closing this needs tooling
-   first (a runner for `frontend/public_site`), then the three highest-risk
-   rules: listing needs a place and a price, sold/archived are read-only, delete
-   is offered only where it is legal.
+2. **The client suite stubs this API.** Every `FE-*` component test mocks
+   `@/api/client`, so a response shape this service changes would break the PWA
+   without breaking one of its tests. Nothing checks the two registries' view of
+   the wire agrees.
 3. **BR-OPS-001…006 — boot and config are untested.** `cmd/` has no tests: a bad
    `ENV`, a storage endpoint with no bucket, or a no-database boot are all
    unproven. Cheap to cover — they are pure functions behind small seams.
@@ -295,4 +286,5 @@ it does.
 | 5 | Create responses carry a JSON body | Regression fix: bodyless huma responses 204'd and broke every inline "Add place/label" (BR-TAX-006) |
 | 6 | Public catalog endpoints | The whole `BR-CAT` area, including the raw-JSON-key assertions that keep private fields off the wire |
 | 7 | Ports-and-adapters refactor (`docs/plans/hexagonal-main-api.md`) | Added the unit level the `api` package never had: domain rules became pure functions testable without Postgres or S3. The 21 integration tests were the behaviour oracle and their assertions did not change |
+| 9 | Frontend test suite (2026-09-16) | `BR-FLOW` left this file for `frontend/public_site/testing/REGISTRY.md`; `BR-SEC-008`/`BR-SEC-009` gained their first real proofs there |
 | 8 | `service` merged into `app` | Structural only. Backfilled the untested public surface: `New` defaults, `HasImageStore` on a nil application, labels/places CRUD, measurement-unit parsing, `ListItemImages` without storage |
