@@ -29,21 +29,26 @@ func (g *Gateway) CreateProduct(ctx context.Context, d domain.WhatnotDraft) (por
 	for _, u := range d.ImageURLs {
 		media = append(media, client.Media{URL: u, Alt: d.Title})
 	}
-	unit := client.DimensionInch
-	if d.Unit == domain.UnitCm {
-		unit = client.DimensionCentimeter
+	// A weight is always sent; a size only when the item has one. Whatnot's
+	// own profiles for this seller are weight-only.
+	profile := client.DimensionProfile{
+		Weight: &client.Weight{Value: d.WeightOz, Unit: client.WeightOunce},
+	}
+	if d.HasDimensions {
+		unit := client.DimensionInch
+		if d.Unit == domain.UnitCm {
+			unit = client.DimensionCentimeter
+		}
+		profile.Dimensions = &client.Dimensions{Length: d.Length, Width: d.Width, Height: d.Height, Unit: unit}
 	}
 
 	product, err := g.client.CreateProduct(ctx, client.CreateProductRequest{
-		Title:       d.Title,
-		Description: d.Description,
-		ExternalID:  d.ExternalID,
-		Category:    client.Category{ID: d.CategoryID},
-		Media:       media,
-		DimensionProfile: client.DimensionProfile{
-			Weight:     &client.Weight{Value: d.WeightOz, Unit: client.WeightOunce},
-			Dimensions: &client.Dimensions{Length: d.Length, Width: d.Width, Height: d.Height, Unit: unit},
-		},
+		Title:            d.Title,
+		Description:      d.Description,
+		ExternalID:       d.ExternalID,
+		Category:         client.Category{ID: d.CategoryID},
+		Media:            media,
+		DimensionProfile: profile,
 	})
 	if err != nil {
 		return ports.WhatnotProduct{}, fmt.Errorf("creating the product: %w", err)

@@ -50,22 +50,16 @@ export function canList(
 // The builtin selling place that sends a listing to Whatnot.
 export const WHATNOT_PLACE = 'Whatnot';
 
-// Whatnot refuses a product without a package size and weight, so an item
-// headed there cannot be listed until it has them. Returns what is still
-// missing, in the order the form shows it; empty when the item is ready or is
-// not offered on Whatnot at all. The API checks the same things and records a
-// failed push if this is bypassed.
+// Whatnot ships by weight, so an item headed there cannot be listed until it
+// has one. Dimensions are optional. Returns what is still missing; empty when
+// the item is ready or is not offered on Whatnot at all. The API checks the
+// same thing and records a failed push if this is bypassed.
 export function missingForWhatnot(
-  item: Pick<Item, 'length' | 'width' | 'height' | 'weight_lbs' | 'weight_oz'>,
+  item: Pick<Item, 'weight_lbs' | 'weight_oz'>,
   placeNames: string[],
 ): string[] {
   if (!placeNames.includes(WHATNOT_PLACE)) return [];
-  const missing: string[] = [];
-  if (!item.length) missing.push('length');
-  if (!item.width) missing.push('width');
-  if (!item.height) missing.push('height');
-  if (!item.weight_lbs && !item.weight_oz) missing.push('weight');
-  return missing;
+  return !item.weight_lbs && !item.weight_oz ? ['weight'] : [];
 }
 
 // A listed item offered on Whatnot whose push has not gone through — never

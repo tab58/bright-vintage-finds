@@ -42,17 +42,19 @@ func TestNewWhatnotDraft(t *testing.T) {
 		t.Fatalf("NewWhatnotDraft: %v", err)
 	}
 	want := WhatnotDraft{
-		Title:       "5. little wooden duck",
-		Description: "hand carved",
-		ExternalID:  "itm_1",
-		CategoryID:  "cat_1",
-		Length:      6, Width: 3, Height: 4.5,
+		Title:         "5. little wooden duck",
+		Description:   "hand carved",
+		ExternalID:    "itm_1",
+		CategoryID:    "cat_1",
+		HasDimensions: true,
+		Length:        6, Width: 3, Height: 4.5,
 		Unit:       UnitCm,
 		WeightOz:   18.5, // 1 lb 2.5 oz
 		PriceCents: 4550,
 	}
 	if got.Title != want.Title || got.Description != want.Description ||
 		got.ExternalID != want.ExternalID || got.CategoryID != want.CategoryID ||
+		got.HasDimensions != want.HasDimensions ||
 		got.Length != want.Length || got.Width != want.Width || got.Height != want.Height ||
 		got.Unit != want.Unit || got.WeightOz != want.WeightOz || got.PriceCents != want.PriceCents {
 		t.Errorf("draft = %+v, want %+v", got, want)
@@ -68,12 +70,10 @@ func TestNewWhatnotDraftNamesWhatIsMissing(t *testing.T) {
 		mut  func(*Item)
 		want string
 	}{
-		{"no length", func(i *Item) { i.Length = nil }, "length"},
-		{"zero width", func(i *Item) { i.Width = ptrTo(0.0) }, "width"},
-		{"no height", func(i *Item) { i.Height = nil }, "height"},
 		{"no weight at all", func(i *Item) { i.WeightLbs, i.WeightOz = nil, nil }, "weight"},
+		{"zero weight", func(i *Item) { i.WeightLbs, i.WeightOz = ptrTo(0), ptrTo(0.0) }, "weight"},
 		{"no price", func(i *Item) { i.ListingPriceCents = nil }, "list price"},
-		{"several at once", func(i *Item) { i.Length, i.Height = nil, nil }, "length, height"},
+		{"both at once", func(i *Item) { i.WeightLbs, i.WeightOz, i.ListingPriceCents = nil, nil, nil }, "weight and list price"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -91,6 +91,34 @@ func TestNewWhatnotDraftNamesWhatIsMissing(t *testing.T) {
 	item.WeightLbs = nil
 	if d, err := NewWhatnotDraft(item, "cat_1", nil); err != nil || d.WeightOz != 2.5 {
 		t.Errorf("ounces only: draft weight = %v, err = %v", d.WeightOz, err)
+	}
+}
+
+func TestNewWhatnotDraftTreatsDimensionsAsOptional(t *testing.T) {
+	tests := []struct {
+		name string
+		mut  func(*Item)
+	}{
+		{"none at all", func(i *Item) { i.Length, i.Width, i.Height = nil, nil, nil }},
+		{"only some", func(i *Item) { i.Height = nil }},
+		{"a zero among them", func(i *Item) { i.Width = ptrTo(0.0) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			item := whatnotReady()
+			tt.mut(&item)
+			d, err := NewWhatnotDraft(item, "cat_1", nil)
+			if err != nil {
+				t.Fatalf("NewWhatnotDraft: %v", err)
+			}
+			// A partial size is no size: sending one side of a box helps nobody.
+			if d.HasDimensions || d.Length != 0 || d.Width != 0 || d.Height != 0 {
+				t.Errorf("dimensions = %v %v×%v×%v, want none", d.HasDimensions, d.Length, d.Width, d.Height)
+			}
+			if d.WeightOz != 18.5 {
+				t.Errorf("weight = %v, want it kept", d.WeightOz)
+			}
+		})
 	}
 }
 

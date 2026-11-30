@@ -133,32 +133,32 @@ describe('sheetMoves', () => {
 });
 
 describe('missingForWhatnot', () => {
-  const sized = { length: 6, width: 3, height: 4, weight_oz: 8 };
-
   it('asks for nothing when the item is not offered on Whatnot', () => {
     expect(missingForWhatnot(makeItem(), ['Local store'])).toEqual([]);
     expect(missingForWhatnot(makeItem(), [])).toEqual([]);
   });
 
-  it('names each missing measurement, in form order', () => {
-    expect(missingForWhatnot(makeItem(), ['Whatnot'])).toEqual([
-      'length',
-      'width',
-      'height',
+  it('asks only for a weight; dimensions are optional', () => {
+    expect(missingForWhatnot(makeItem(), ['Whatnot'])).toEqual(['weight']);
+    expect(
+      missingForWhatnot(makeItem({ length: 6, width: 3, height: 4 }), [
+        'Whatnot',
+      ]),
+    ).toEqual(['weight']);
+    expect(missingForWhatnot(makeItem({ weight_oz: 0 }), ['Whatnot'])).toEqual([
       'weight',
     ]);
-    expect(
-      missingForWhatnot(makeItem({ ...sized, width: 0 }), ['Whatnot']),
-    ).toEqual(['width']);
   });
 
-  it('takes pounds or ounces as a weight', () => {
-    expect(missingForWhatnot(makeItem(sized), ['Whatnot'])).toEqual([]);
+  it('takes pounds or ounces as a weight, with no dimensions at all', () => {
+    expect(missingForWhatnot(makeItem({ weight_oz: 8 }), ['Whatnot'])).toEqual(
+      [],
+    );
     expect(
-      missingForWhatnot(
-        makeItem({ ...sized, weight_oz: undefined, weight_lbs: 2 }),
-        ['Local store', 'Whatnot'],
-      ),
+      missingForWhatnot(makeItem({ weight_lbs: 2 }), [
+        'Local store',
+        'Whatnot',
+      ]),
     ).toEqual([]);
   });
 });

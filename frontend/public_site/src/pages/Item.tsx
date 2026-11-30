@@ -237,7 +237,7 @@ export default function ItemPage() {
   const readOnly = isReadOnly(item);
   const canAddPhotos = photosEditable(item);
   const canDelete = deletable(item);
-  // Whatnot needs a package size and weight, so ticking it raises the bar
+  // Whatnot needs a weight, so ticking it raises the bar
   // for listing. Read from the ticked set: that is what the list move saves.
   const whatnotMissing = missingForWhatnot(
     item,

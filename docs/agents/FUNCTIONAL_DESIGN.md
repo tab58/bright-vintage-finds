@@ -113,7 +113,7 @@ each move implies, not the legality of the transition. Both the inventory list
 
 | From | Offered moves | Also offered |
 |---|---|---|
-| `draft` | List it (needs ≥1 selling place — and, when Whatnot is one of them, length, width, height and a weight; prompts for price), Archive | Delete, if it was never listed |
+| `draft` | List it (needs ≥1 selling place — and, when Whatnot is one of them, a weight; prompts for price), Archive | Delete, if it was never listed |
 | `listed` | Mark sold (needs price, date, place), Unlist → draft, Archive | — |
 | `sold` | none — "Sold items stay put. Open it to fix the sale." | — |
 | `archived` | Restore to draft | Delete |
@@ -169,8 +169,9 @@ request:
 
 1. **Create the product** — title is the numbered title ("5. little wooden
    duck"), plus the description, every photo (as a link valid for 24 hours that
-   Whatnot downloads from, cover first), the item's dimensions and weight as the
-   package size, and the "Vintage Decor" category.
+   Whatnot downloads from, cover first), the item's weight, and the "Vintage Decor" category. Dimensions
+   are optional: they go along as the package size only when the item has
+   length, width and height all filled in.
 2. **Read its variant** — the unit that carries price and stock.
 3. **Set the price** to the listing price, and **the stock to 1**.
 
@@ -183,7 +184,7 @@ show, is done on Whatnot.
 | Retry after a failure | Resumes at the step that failed. A product that was already created is never created again |
 | Unlist, then list again | The existing Whatnot product is reused; nothing new is created |
 | Whatnot ticked after the item was already listed | Nothing is pushed automatically; the item page offers **Push to Whatnot** |
-| Size or weight missing | The PWA refuses to list while Whatnot is ticked. If that is bypassed, the API lists the item and records a failed push naming what is missing, without calling Whatnot |
+| Weight missing | The PWA refuses to list while Whatnot is ticked. If that is bypassed, the API lists the item and records a failed push naming what is missing, without calling Whatnot |
 | Whatnot not configured (no token) | Nothing is pushed and no record is made; a manual push answers 503 |
 
 **Only the first listing is sent.** Selling the item elsewhere, unlisting,
