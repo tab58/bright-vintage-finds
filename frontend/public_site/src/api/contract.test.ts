@@ -58,6 +58,7 @@ const CALLS: [string, string][] = [
   ['/admin/items/{id}/sold', 'post'],
   ['/admin/items/{id}/images', 'get'],
   ['/admin/items/{id}/images', 'post'],
+  ['/admin/items/{id}/images/{image_id}', 'delete'],
   ['/admin/selling-places', 'get'],
   ['/admin/selling-places', 'post'],
   ['/admin/selling-places/{id}', 'delete'],

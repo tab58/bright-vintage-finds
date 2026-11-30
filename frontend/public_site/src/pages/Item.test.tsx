@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ItemPage from './Item';
@@ -39,6 +45,7 @@ function draw(over: Partial<Item> = {}, images = [makeImage()]) {
 
 beforeEach(() => {
   vi.mocked(api.deleteItem).mockResolvedValue(undefined);
+  vi.mocked(api.deleteItemImage).mockResolvedValue(undefined);
   vi.mocked(api.uploadImage).mockResolvedValue(makeImage());
   vi.mocked(api.createSellingPlace).mockResolvedValue(
     makePlace({ id: 'pl_9', name: 'Flea market' }),
@@ -418,6 +425,225 @@ describe('editing', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(
       await screen.findByText(/duplicate whatnot number/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('deleting a photo', () => {
+  // Three photos at orders 0, 1, 2; the first is the cover.
+  const strip = [
+    makeImage({ id: 'a', display_order: 0 }),
+    makeImage({ id: 'b', display_order: 1 }),
+    makeImage({ id: 'c', display_order: 2 }),
+  ];
+
+  it('offers an x on each photo of a draft, including an ever-listed one (S-8)', async () => {
+    draw({ first_listed_at: '2026-02-01T00:00:00Z' }, strip);
+    expect(
+      await screen.findByRole('button', { name: 'Delete photo 1' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Delete photo 3' }),
+    ).toBeInTheDocument();
+  });
+
+  it('renders no per-photo control at all off-draft, not merely disabled (S-35)', async () => {
+    for (const status of ['listed', 'sold', 'archived'] as const) {
+      draw({ status }, strip);
+      await screen.findByRole('heading', { name: 'Pyrex bowl' });
+      expect(
+        screen.queryByRole('button', { name: /Delete photo/ }),
+      ).not.toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it('tapping the x opens the dialog and deletes nothing (S-1)', async () => {
+    draw({}, strip);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Delete photo 2' }),
+    );
+    expect(await screen.findByText('Delete this photo?')).toBeInTheDocument();
+    expect(api.deleteItemImage).not.toHaveBeenCalled();
+    // Nothing is destroyed: dismissing leaves all three photos and their x
+    // affordances exactly as they were.
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('button', { name: /Delete photo/ }),
+      ).toHaveLength(3),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Delete photo 2' }),
+    ).toBeInTheDocument();
+  });
+
+  it('deletes the captured photo and reloads the strip with the new cover (S-3)', async () => {
+    draw({}, strip);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Delete photo 1' }),
+    );
+    vi.mocked(api.listItemImages).mockResolvedValue([
+      { ...strip[1], display_order: 0 },
+      { ...strip[2], display_order: 1 },
+    ]);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete photo' }));
+
+    await waitFor(() =>
+      expect(api.deleteItemImage).toHaveBeenCalledWith('itm_1', 'a'),
+    );
+    // The deleted photo is gone, so only two x's remain and the Cover badge has
+    // moved to the photo formerly at order 1 (now the minimum-order row).
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('button', { name: /Delete photo/ }),
+      ).toHaveLength(2),
+    );
+    const stripRow = screen.getByRole('button', {
+      name: 'Add photos',
+    }).parentElement!;
+    const thumbnails = within(stripRow).getAllByAltText('Pyrex bowl');
+    expect(thumbnails.map((el) => (el as HTMLImageElement).src)).toEqual([
+      strip[1].url,
+      strip[2].url,
+    ]);
+  });
+
+  it('a 503 keeps the photo and surfaces the error without retrying (S-4)', async () => {
+    draw({}, strip);
+    vi.mocked(api.deleteItemImage).mockRejectedValue(
+      new Error('503: object storage is not configured'),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Delete photo 1' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete photo' }));
+
+    expect(
+      await screen.findByText(/object storage is not configured/),
+    ).toBeInTheDocument();
+    expect(api.deleteItemImage).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole('button', { name: 'Delete photo 1' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Retry' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('a 404 photo-not-found removes the stale photo and shows a notice without retrying (S-4a)', async () => {
+    draw({}, strip);
+    vi.mocked(api.deleteItemImage).mockRejectedValue(
+      new Error('404: photo not found'),
+    );
+    vi.mocked(api.listItemImages).mockResolvedValue([
+      { ...strip[1], display_order: 0 },
+      { ...strip[2], display_order: 1 },
+    ]);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Delete photo 1' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete photo' }));
+
+    expect(await screen.findByText(/already gone/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('button', { name: /Delete photo/ }),
+      ).toHaveLength(2),
+    );
+    expect(api.deleteItemImage).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole('button', { name: 'Retry' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('a 404 item-not-found leaves the surface with a notice and no strip (S-4c)', async () => {
+    draw({}, strip);
+    vi.mocked(api.deleteItemImage).mockRejectedValue(
+      new Error('404: item not found'),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Delete photo 1' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete photo' }));
+
+    expect(await screen.findByText(/no longer exists/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /Back to inventory/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Delete photo/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('a 409 draft-only dismisses, shows the message and drops the affordance (S-4b)', async () => {
+    draw({}, strip);
+    vi.mocked(api.deleteItemImage).mockRejectedValue(
+      new Error('409: photos can only be deleted while the item is a draft'),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Delete photo 1' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete photo' }));
+
+    expect(
+      await screen.findByText(
+        /photos can only be deleted while the item is a draft/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Delete photo/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Retry' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('a 409 stale-photo-set is retryable and keeps the photo (S-37)', async () => {
+    draw({}, strip);
+    vi.mocked(api.deleteItemImage).mockRejectedValue(
+      new Error("409: the item's photos changed; try again"),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Delete photo 1' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete photo' }));
+
+    expect(await screen.findByText(/try again/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Delete photo 1' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  it('a no-response is reported unknown with a retry that re-issues the request (S-4d)', async () => {
+    draw({}, strip);
+    vi.mocked(api.deleteItemImage).mockRejectedValueOnce(
+      new TypeError('Failed to fetch'),
+    );
+    vi.mocked(api.listItemImages).mockResolvedValue([
+      { ...strip[1], display_order: 0 },
+      { ...strip[2], display_order: 1 },
+    ]);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Delete photo 1' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete photo' }));
+
+    expect(
+      await screen.findByText(/could not reach the server/),
+    ).toBeInTheDocument();
+    // The retry re-issues for the same captured photo and this time succeeds.
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(api.deleteItemImage).toHaveBeenCalledTimes(2));
+    expect(api.deleteItemImage).toHaveBeenNthCalledWith(2, 'itm_1', 'a');
+  });
+
+  it('renders an explicit no-photos state, still offering add-photos while draft (S-29)', async () => {
+    draw({}, []);
+    expect(await screen.findByText('No photos yet.')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Add photos' }),
     ).toBeInTheDocument();
   });
 });

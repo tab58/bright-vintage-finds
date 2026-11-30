@@ -22,6 +22,14 @@ export function canAddPhotos(item: Pick<Item, 'status'>): boolean {
   return item.status === 'draft';
 }
 
+// A single photo may be deleted while the item is still a draft — the same gate
+// as adding one. Deliberately NOT canDelete: that additionally requires the item
+// never to have been listed, while an ever-listed draft still allows a photo
+// delete (S-8). The API enforces this gate server-side too.
+export function canDeletePhoto(item: Pick<Item, 'status'>): boolean {
+  return item.status === 'draft';
+}
+
 // Deletable: a draft that never went out, or anything already archived —
 // archiving is the deliberate step before disposal. The API enforces it too.
 export function canDelete(item: Pick<Item, 'status' | 'first_listed_at'>) {

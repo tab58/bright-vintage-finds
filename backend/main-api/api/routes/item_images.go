@@ -23,6 +23,11 @@ type uploadImageOutput struct {
 	Body *ItemImageOutput `json:"body"`
 }
 
+type deleteImageInput struct {
+	ID      string `path:"id" doc:"Item ID"`
+	ImageID string `path:"image_id" doc:"Photo ID"`
+}
+
 // ItemImageOutput is an uploaded picture reference.
 type ItemImageOutput struct {
 	ID           string `json:"id"`
@@ -105,6 +110,21 @@ func RegisterItemImageRoutes(api huma.API, a *app.Application) {
 			return nil, toHTTP(err)
 		}
 		return &uploadImageOutput{Body: imageOutput(img)}, nil
+	})
+
+	// A bare struct with no Body field: huma answers 204 with no headers, which
+	// is what a bodiless delete response needs (a struct with fields would emit
+	// them as response headers).
+	huma.Register(api, huma.Operation{
+		OperationID: "delete-item-image",
+		Method:      http.MethodDelete,
+		Path:        "/admin/items/{id}/images/{image_id}",
+		Summary:     "Delete one photo of a draft item",
+	}, func(ctx context.Context, in *deleteImageInput) (*struct{}, error) {
+		if err := a.DeleteItemImage(ctx, in.ID, in.ImageID); err != nil {
+			return nil, toHTTP(err)
+		}
+		return nil, nil
 	})
 }
 

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -385,6 +386,39 @@ func TestDeleteWithoutStorageStillRemovesTheRows(t *testing.T) {
 	}
 	if len(h.images.Remaining()) != 0 {
 		t.Error("photo rows should be gone even with no bucket to clear")
+	}
+}
+
+// TestS24ADegradedPhotoDoesNotBreakItemDeletion asserts S-24: a photo whose
+// object is already absent (the S-22 or S-37 state) does not stop an item
+// delete, because the object-clearing step tolerates a missing object, and the
+// remaining rows are still hard-deleted.
+func TestS24ADegradedPhotoDoesNotBreakItemDeletion(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	id := h.seedDraft()
+
+	// Two photos really in the bucket, uploaded through the use case, so one of
+	// them can genuinely be absent rather than never having existed.
+	for _, name := range []string{"a.jpg", "b.jpg"} {
+		if _, err := h.app.UploadItemImage(ctx, UploadInput{
+			ItemID: id, Filename: name, ContentType: "image/jpeg",
+			Size: 10, Body: strings.NewReader("bytes"),
+		}); err != nil {
+			t.Fatalf("UploadItemImage: %v", err)
+		}
+	}
+	degraded := h.liveImages(id)[0]
+	delete(h.store.Objects, degraded.UploadBucket+"/"+degraded.UploadKey)
+
+	if err := h.app.DeleteItem(ctx, id); err != nil {
+		t.Fatalf("DeleteItem with a degraded photo: %v", err)
+	}
+	if h.state(id).itemLive {
+		t.Error("the item is still live after deletion")
+	}
+	if got := len(h.images.AllForItem(id)); got != 0 {
+		t.Errorf("rows left = %d, want 0", got)
 	}
 }
 

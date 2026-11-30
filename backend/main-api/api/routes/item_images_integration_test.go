@@ -23,8 +23,13 @@ import (
 
 	db_platform "main-api/db"
 	"main-api/db/generated"
+	"main-api/db/generated/item"
+	"main-api/db/generated/itemimage"
 	"main-api/internal/app"
+	entadapter "main-api/internal/app/adapters/ent"
+	s3adapter "main-api/internal/app/adapters/s3"
 	"main-api/internal/app/domain"
+	"main-api/internal/app/ports"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -263,4 +268,216 @@ func TestPhotoRoutesWithoutStorageAre503(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = res.Body.Close() }()
 	require.Equal(t, http.StatusServiceUnavailable, res.StatusCode)
+}
+
+// seedPhoto inserts one live photo row at the given display order, straight
+// through Ent, so a delete test can name the exact id it will remove.
+func seedPhoto(t *testing.T, gen *generated.Client, itemID, key string, order int) string {
+	t.Helper()
+	row, err := gen.ItemImage.Create().
+		SetItemID(itemID).SetUploadBucket("bucket").SetUploadKey(key).
+		SetDisplayOrder(order).Save(context.Background())
+	require.NoError(t, err)
+	return row.ID
+}
+
+// setStatus moves an item's status without going through the API, for tests
+// whose subject is the delete gate rather than the transition rules.
+func setStatus(t *testing.T, gen *generated.Client, itemID, status string) {
+	t.Helper()
+	_, err := gen.Item.UpdateOneID(itemID).SetStatus(item.Status(status)).Save(context.Background())
+	require.NoError(t, err)
+}
+
+// deletePhoto issues the DELETE and returns the status plus the decoded
+// `detail`, which is the string the client branches on.
+func deletePhoto(t *testing.T, base, itemID, imageID string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodDelete,
+		base+"/admin/items/"+itemID+"/images/"+imageID, nil)
+	require.NoError(t, err)
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = res.Body.Close() }()
+
+	body, err := io.ReadAll(res.Body)
+	require.NoError(t, err)
+	var out struct {
+		Detail string `json:"detail"`
+	}
+	_ = json.Unmarshal(body, &out)
+	return res.StatusCode, out.Detail
+}
+
+// liveIDs returns the item's live photo ids in display order, the sequence
+// that must stay gap-free.
+func liveIDs(t *testing.T, gen *generated.Client, itemID string) []string {
+	t.Helper()
+	rows, err := gen.ItemImage.Query().
+		Where(itemimage.HasItemWith(item.ID(itemID)), itemimage.DeletedAtIsNil()).
+		Order(generated.Asc(itemimage.FieldDisplayOrder)).
+		All(context.Background())
+	require.NoError(t, err)
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.ID)
+		require.Equal(t, len(out)-1, r.DisplayOrder, "live orders stay gap-free")
+	}
+	return out
+}
+
+// The route answers 204 with an empty body and the row is gone over the wire.
+func TestDeletePhotoOverHTTP(t *testing.T) {
+	client := testDB(t)
+	truncate(t, client)
+	gen := client.GetDBFromContext(context.Background())
+
+	base, _ := imageServer(t, client)
+	itemID := seedItem(t, gen, "jadeite mug")
+	first := seedPhoto(t, gen, itemID, "items/a.jpg", 0)
+	second := seedPhoto(t, gen, itemID, "items/b.jpg", 1)
+
+	req, err := http.NewRequest(http.MethodDelete,
+		base+"/admin/items/"+itemID+"/images/"+first, nil)
+	require.NoError(t, err)
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = res.Body.Close() }()
+
+	require.Equal(t, http.StatusNoContent, res.StatusCode)
+	body, err := io.ReadAll(res.Body)
+	require.NoError(t, err)
+	require.Empty(t, body, "a 204 carries no body")
+
+	require.Equal(t, []string{second}, liveIDs(t, gen, itemID),
+		"the survivor renumbered to order 0")
+}
+
+// The two 404 causes carry distinct pinned details: that string is the only
+// thing telling a missing item apart from a missing photo (S-18, S-4c vs S-4a).
+func TestDeletePhotoNotFoundDetails(t *testing.T) {
+	client := testDB(t)
+	truncate(t, client)
+	gen := client.GetDBFromContext(context.Background())
+
+	base, _ := imageServer(t, client)
+	itemID := seedItem(t, gen, "oak chair")
+	photo := seedPhoto(t, gen, itemID, "items/a.jpg", 0)
+
+	status, detail := deletePhoto(t, base, "2abcNoSuchItemKSUID000000", photo)
+	require.Equal(t, http.StatusNotFound, status)
+	require.Equal(t, "item not found", detail)
+
+	status, detail = deletePhoto(t, base, itemID, "2abcNoSuchPhotoKSUID0000000")
+	require.Equal(t, http.StatusNotFound, status)
+	require.Equal(t, "photo not found", detail)
+}
+
+// The draft gate is a 409 with its own pinned detail, distinct from the stale
+// refusal's (S-9, S-4b). A foreign photo id on a listed item still reads 404,
+// not 409 — the check order the wire must preserve (S-17).
+func TestDeletePhotoConflictDetails(t *testing.T) {
+	client := testDB(t)
+	truncate(t, client)
+	gen := client.GetDBFromContext(context.Background())
+
+	base, _ := imageServer(t, client)
+	itemID := seedItem(t, gen, "brass lamp")
+	photo := seedPhoto(t, gen, itemID, "items/a.jpg", 0)
+
+	setStatus(t, gen, itemID, "listed")
+	status, detail := deletePhoto(t, base, itemID, photo)
+	require.Equal(t, http.StatusConflict, status)
+	require.Equal(t, domain.MsgPhotoNotDraft, detail)
+
+	// A foreign id on the listed item is still not-found, so the status never
+	// depends on which check would have failed first.
+	status, detail = deletePhoto(t, base, itemID, "2abcNoSuchPhotoKSUID0000000")
+	require.Equal(t, http.StatusNotFound, status)
+	require.Equal(t, "photo not found", detail)
+
+	require.Equal(t, []string{photo}, liveIDs(t, gen, itemID), "the refusal changed nothing")
+}
+
+// The single-photo delete is 503 on a storage-less deployment at the router
+// level too, alongside the existing upload/list cases.
+func TestDeletePhotoWithoutStorageIs503(t *testing.T) {
+	client := testDB(t)
+	truncate(t, client)
+	gen := client.GetDBFromContext(context.Background())
+
+	base := serveImageRoutes(t, newApp(client, nil))
+	itemID := seedItem(t, gen, "no storage")
+	photo := seedPhoto(t, gen, itemID, "items/a.jpg", 0)
+
+	status, detail := deletePhoto(t, base, itemID, photo)
+	require.Equal(t, http.StatusServiceUnavailable, status)
+	require.Equal(t, "object storage is not configured", detail)
+	require.Equal(t, []string{photo}, liveIDs(t, gen, itemID), "nothing was removed")
+}
+
+// staleImageRepo wraps a real photo repository and flips the item's live photo
+// set on every atomic write, before delegating: it inserts a spare row when the
+// spare is absent and removes it when present. So the write's under-lock
+// re-read disagrees with the caller's snapshot on the first attempt AND on the
+// one permitted retry, making the route return the pinned stale 409
+// deterministically — staged, not raced (S-37). Toggling leaves the original
+// rows' display orders untouched, so the final state is easy to state.
+type staleImageRepo struct {
+	ports.ItemImageRepository
+	gen    *generated.Client
+	itemID string
+	// spare is the id of the toggled row once it exists, empty otherwise.
+	spare string
+}
+
+func (r *staleImageRepo) HardDeleteAndRenumber(ctx context.Context, itemID, imageID string, snapshot []string, compacted []domain.ImageOrder) error {
+	if r.spare == "" {
+		row, err := r.gen.ItemImage.Create().
+			SetItemID(r.itemID).SetUploadBucket("bucket").
+			SetUploadKey("items/concurrent.jpg").SetDisplayOrder(1).Save(ctx)
+		if err != nil {
+			return err
+		}
+		r.spare = row.ID
+	} else {
+		if err := r.gen.ItemImage.DeleteOneID(r.spare).Exec(ctx); err != nil {
+			return err
+		}
+		r.spare = ""
+	}
+	return r.ItemImageRepository.HardDeleteAndRenumber(ctx, itemID, imageID, snapshot, compacted)
+}
+
+// A request that stays stale past its single retry ends as a 409 with the
+// pinned stale detail, the row survives and the object is gone (S-37).
+func TestDeletePhotoStaleRefusalOverHTTP(t *testing.T) {
+	client := testDB(t)
+	truncate(t, client)
+	ctx := context.Background()
+	gen := client.GetDBFromContext(ctx)
+
+	itemID := seedItem(t, gen, "camp blanket")
+	photo := seedPhoto(t, gen, itemID, "items/a.jpg", 0)
+
+	// The real repos, with only the image write path wrapped so every atomic
+	// write is made stale just before it runs.
+	cfg := app.Config{
+		Items:  entadapter.NewItemRepo(gen),
+		Images: &staleImageRepo{ItemImageRepository: entadapter.NewItemImageRepo(gen), gen: gen, itemID: itemID},
+		Labels: entadapter.NewLabelRepo(gen),
+		Places: entadapter.NewSellingPlaceRepo(gen),
+		Owner:  entadapter.NewOwnerRepo(gen),
+		Store:  s3adapter.New(stubStore{url: "https://storage.example"}, s3adapter.Config{Bucket: "bucket"}),
+	}
+	baseURL := serveImageRoutes(t, app.New(cfg))
+
+	status, detail := deletePhoto(t, baseURL, itemID, photo)
+	require.Equal(t, http.StatusConflict, status)
+	require.Equal(t, domain.MsgStalePhotoSet, detail)
+
+	// The named row survives with its order intact; the toggled spare row is
+	// gone again, and the write neither committed its delete nor its renumber.
+	ids := liveIDs(t, gen, itemID)
+	require.Equal(t, []string{photo}, ids)
 }

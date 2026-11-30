@@ -68,18 +68,27 @@ func TestWithoutAnApplicationOnlyPlatformRoutesAreServed(t *testing.T) {
 }
 
 // The photo routes are registered only when object storage is configured —
-// the rest of the inventory API does not depend on it.
+// the rest of the inventory API does not depend on it. The delete route lives
+// on this same gate: without storage the router has no handler for it and
+// answers 404 (S-19).
 func TestImageRoutesAreRegisteredOnlyWithStorage(t *testing.T) {
 	const upload = "/admin/items/{id}/images"
+	const remove = "/admin/items/{id}/images/{image_id}"
 
 	withStorage := paths(t, inventoryApp(fakes.NewImageStore("https://storage.example")))
 	if !contains(withStorage, upload) {
 		t.Errorf("paths with storage = %v, want %s registered", withStorage, upload)
 	}
+	if !contains(withStorage, remove) {
+		t.Errorf("paths with storage = %v, want %s registered", withStorage, remove)
+	}
 
 	withoutStorage := paths(t, inventoryApp(nil))
 	if contains(withoutStorage, upload) {
 		t.Errorf("paths without storage = %v, want %s skipped", withoutStorage, upload)
+	}
+	if contains(withoutStorage, remove) {
+		t.Errorf("paths without storage = %v, want %s skipped", withoutStorage, remove)
 	}
 
 	// Everything else is there either way.

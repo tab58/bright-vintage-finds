@@ -1,0 +1,3 @@
+- add quantity of items (for maybe a bunch of the same?)
+- sell some of the items (quantity: 5, sold: 2)
+-

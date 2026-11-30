@@ -46,6 +46,14 @@ describe('ItemCard', () => {
     expect(screen.getByText('Lighting · Good')).toBeInTheDocument();
   });
 
+  it('S-31 renders the ImageOff placeholder for a listed item with no photos', () => {
+    const { container } = render(<ItemCard item={piece()} onOpen={vi.fn()} />);
+    // No <img> at all: a zero-photo card shows the placeholder, not a broken
+    // image with an empty src.
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(container.querySelector('svg')).not.toBeNull();
+  });
+
   it('opens the lightbox for its own piece', async () => {
     const onOpen = vi.fn();
     const item = piece();

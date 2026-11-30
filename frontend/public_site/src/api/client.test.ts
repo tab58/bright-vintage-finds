@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  ApiError,
   createLabel,
   createSellingPlace,
   deleteItem,
+  deleteItemImage,
   getItem,
   listItems,
   listSellingPlaces,
@@ -90,9 +92,12 @@ describe('request', () => {
         json: async () => ({ detail: 'sold items are a record of the sale' }),
       }),
     );
-    await expect(request('/admin/items/x')).rejects.toThrow(
-      '409: sold items are a record of the sale',
-    );
+    const err = await request('/admin/items/x').catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    const apiErr = err as ApiError;
+    expect(apiErr.message).toBe('409: sold items are a record of the sale');
+    expect(apiErr.status).toBe(409);
+    expect(apiErr.detail).toBe('sold items are a record of the sale');
 
     fetchMock.mockResolvedValue(
       reply({
@@ -181,6 +186,33 @@ describe('admin endpoints', () => {
     expect(path).toBe('/admin/items/itm_1/images');
     expect(init.body).toBeInstanceOf(FormData);
     expect((init.body as FormData).get('file')).toBe(file);
+  });
+
+  it('deletes one photo with DELETE and returns nothing for the 204', async () => {
+    const json = vi.fn();
+    fetchMock.mockResolvedValue(reply({ status: 204, json }));
+    await expect(deleteItemImage('itm_1', 'img_2')).resolves.toBeUndefined();
+    const [path, init] = fetchMock.mock.calls[0];
+    expect(path).toBe('/admin/items/itm_1/images/img_2');
+    expect(init.method).toBe('DELETE');
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  it('propagates the photo delete’s detail and status for the caller to branch on', async () => {
+    for (const [status, detail] of [
+      [404, 'photo not found'],
+      [404, 'item not found'],
+      [409, 'photos can only be deleted while the item is a draft'],
+      [409, "the item's photos changed; try again"],
+    ] as [number, string][]) {
+      fetchMock.mockResolvedValue(
+        reply({ ok: false, status, json: async () => ({ detail }) }),
+      );
+      const err = await deleteItemImage('itm_1', 'img_2').catch((e) => e);
+      expect(err).toBeInstanceOf(ApiError);
+      expect((err as ApiError).status).toBe(status);
+      expect((err as ApiError).detail).toBe(detail);
+    }
   });
 });
 

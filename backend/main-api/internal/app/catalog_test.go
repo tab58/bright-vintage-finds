@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"main-api/internal/app/domain"
+	"main-api/internal/app/ports/fakes"
 )
 
 // seedCatalog lists n items named one..n, oldest first, and returns them.
@@ -207,6 +208,174 @@ func TestCatalogImagesAreGatedByStatus(t *testing.T) {
 	}
 	if _, err := h.app.CatalogImages(ctx, "nope"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("unknown item = %v, want not found", err)
+	}
+}
+
+// S-32 with I-7's other direction: a listed item with zero photos serves an
+// empty photo list. The route's 404 is reserved for an item that is not for
+// sale or does not exist — zero photos on a listed item is a normal state.
+func TestS32I7ZeroPhotoListedItemServesAnEmptyImageList(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	listed := seedCatalog(t, h, "for sale")[0]
+
+	got, err := h.app.CatalogImages(ctx, listed.Item.ID)
+	if err != nil {
+		t.Fatalf("CatalogImages on a zero-photo listed item: %v", err)
+	}
+	if got == nil || len(got) != 0 {
+		t.Errorf("photos = %v, want an empty, non-nil slice", got)
+	}
+
+	// I-7's rejection half on the same test: an unlisted or missing item is
+	// still not found, so an empty list is the only thing zero photos changes.
+	draft, _ := h.app.CreateItem(ctx, ItemInput{Name: "draft"})
+	if _, err := h.app.CatalogImages(ctx, draft.Item.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("draft photos = %v, want not found", err)
+	}
+	if _, err := h.app.CatalogImages(ctx, missingItemID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("missing item photos = %v, want not found", err)
+	}
+}
+
+// S-33: a zero-photo draft with a selling place lists exactly as any other
+// draft, and no listing path consults the photo count.
+func TestS33AZeroPhotoDraftCanStillBeListed(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	place := h.places.Add("Whatnot")
+
+	created, err := h.app.CreateItem(ctx, ItemInput{Name: "bare", SellingPlaceIDs: []string{place.ID}})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if created.ImageCount != 0 {
+		t.Fatalf("image count = %d, want a zero-photo draft", created.ImageCount)
+	}
+
+	listed, err := h.app.UpdateItem(ctx, created.Item.ID, ItemInput{Name: "bare", Status: ptr("listed")})
+	if err != nil {
+		t.Fatalf("listing a zero-photo draft was refused: %v", err)
+	}
+	if listed.Item.Status != domain.StatusListed {
+		t.Errorf("status = %q, want listed", listed.Item.Status)
+	}
+	if listed.Item.ListedAt == nil || !listed.Item.ListedAt.Equal(fakes.FixedTime) {
+		t.Errorf("listed_at = %v, want stamped now", listed.Item.ListedAt)
+	}
+	if listed.Item.FirstListedAt == nil || !listed.Item.FirstListedAt.Equal(fakes.FixedTime) {
+		t.Errorf("first_listed_at = %v, want stamped now", listed.Item.FirstListedAt)
+	}
+	if listed.ImageCount != 0 {
+		t.Errorf("image count after listing = %d, want still 0", listed.ImageCount)
+	}
+
+	// S-33's trailing Then: the freshly listed zero-photo item then renders per
+	// S-31 (the shop-front card) and S-32 (the public photo route). Listing
+	// without photos must leave it a fully servable listing, not a half-created
+	// one.
+	page, err := h.app.Catalog(ctx, domain.CatalogQuery{})
+	if err != nil {
+		t.Fatalf("Catalog after listing a zero-photo draft: %v", err)
+	}
+	if len(page.Items) != 1 || page.Items[0].Item.ID != created.Item.ID {
+		t.Fatalf("catalog = %v, want the freshly listed zero-photo item", viewNames(page.Items))
+	}
+	if page.Items[0].ImageCount != 0 || page.Items[0].CoverImageURL != nil {
+		t.Errorf("card = count %d cover %v; want 0 and no cover (S-31)",
+			page.Items[0].ImageCount, page.Items[0].CoverImageURL)
+	}
+
+	views, err := h.app.CatalogImages(ctx, created.Item.ID)
+	if err != nil {
+		t.Fatalf("CatalogImages on the listed zero-photo item = %v, want an empty list (S-32)", err)
+	}
+	if views == nil || len(views) != 0 {
+		t.Errorf("photos = %v, want an empty, non-nil slice (S-32)", views)
+	}
+}
+
+// N-4: one zero-photo item read back through every surface, named a row at a
+// time. Listing is the row that changes the state; every other row only reads
+// it, so the order below is load-bearing.
+func TestN4ZeroPhotosIsValidOnEverySurface(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	place := h.places.Add("Whatnot")
+
+	made, err := h.app.CreateItem(ctx, ItemInput{Name: "zero-photo", SellingPlaceIDs: []string{place.ID}})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	id := made.Item.ID
+
+	surfaces := []struct {
+		name string
+		read func(t *testing.T)
+	}{
+		{"admin item detail view", func(t *testing.T) {
+			v, err := h.app.GetItem(ctx, id)
+			if err != nil {
+				t.Fatalf("GetItem: %v", err)
+			}
+			if v.ImageCount != 0 || v.CoverImageURL != nil {
+				t.Errorf("count = %d cover = %v, want a zero-photo view", v.ImageCount, v.CoverImageURL)
+			}
+		}},
+		{"inventory list", func(t *testing.T) {
+			rows, err := h.app.ListItems(ctx, ItemFilterInput{})
+			if err != nil {
+				t.Fatalf("ListItems: %v", err)
+			}
+			for _, v := range rows {
+				if v.Item.ID != id {
+					continue
+				}
+				if v.ImageCount != 0 || v.CoverImageURL != nil {
+					t.Errorf("count = %d cover = %v, want the zero-photo row", v.ImageCount, v.CoverImageURL)
+				}
+				return
+			}
+			t.Errorf("the zero-photo item is missing from the inventory list")
+		}},
+		{"listing", func(t *testing.T) {
+			got, err := h.app.UpdateItem(ctx, id, ItemInput{Name: "zero-photo", Status: ptr("listed")})
+			if err != nil {
+				t.Fatalf("listing a zero-photo draft: %v", err)
+			}
+			if got.Item.Status != domain.StatusListed {
+				t.Errorf("status = %q, want listed", got.Item.Status)
+			}
+		}},
+		{"shop front (public catalog)", func(t *testing.T) {
+			page, err := h.app.Catalog(ctx, domain.CatalogQuery{})
+			if err != nil {
+				t.Fatalf("Catalog: %v", err)
+			}
+			for _, v := range page.Items {
+				if v.Item.ID != id {
+					continue
+				}
+				if v.ImageCount != 0 || v.CoverImageURL != nil {
+					t.Errorf("count = %d cover = %v, want the zero-photo card", v.ImageCount, v.CoverImageURL)
+				}
+				return
+			}
+			t.Errorf("the listed zero-photo item is missing from the catalog")
+		}},
+		{"public photo route", func(t *testing.T) {
+			views, err := h.app.CatalogImages(ctx, id)
+			if err != nil {
+				t.Fatalf("CatalogImages: %v", err)
+			}
+			if views == nil || len(views) != 0 {
+				t.Errorf("photos = %v, want an empty, non-nil slice", views)
+			}
+		}},
+	}
+
+	for _, s := range surfaces {
+		t.Run(s.name, s.read)
 	}
 }
 

@@ -144,6 +144,82 @@ func TestPlanStatusChange(t *testing.T) {
 	}
 }
 
+func TestCanDeletePhoto(t *testing.T) {
+	tests := []struct {
+		name    string
+		status  Status
+		wantErr string
+	}{
+		// S-8: the gate is status alone, so an ever-listed draft still passes.
+		{name: "draft is deletable", status: StatusDraft},
+		{name: "listed is refused", status: StatusListed, wantErr: MsgPhotoNotDraft},
+		{name: "sold is refused", status: StatusSold, wantErr: MsgPhotoNotDraft},
+		{name: "archived is refused", status: StatusArchived, wantErr: MsgPhotoNotDraft},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := CanDeletePhoto(tt.status)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("want error, got nil")
+			}
+			if err.Error() != tt.wantErr {
+				t.Errorf("message = %q, want %q", err.Error(), tt.wantErr)
+			}
+			if KindOf(err) != KindConflict {
+				t.Errorf("kind = %d, want KindConflict", KindOf(err))
+			}
+		})
+	}
+}
+
+// TestI8CanDeletePhotoRefusesEveryNonDraftStatus is the I-8 property test over
+// T1's unit: no photo row can be removed from an item whose status was
+// observed as non-draft, so the gate must refuse every non-draft value with the
+// pinned Conflict. The accepted check-then-act race (a status change committing
+// after the gate read) is out of reach of this pure function; it is stated as a
+// property in the spec and owned by the concurrency task's interleaving test.
+func TestI8CanDeletePhotoRefusesEveryNonDraftStatus(t *testing.T) {
+	all := []Status{StatusDraft, StatusListed, StatusSold, StatusArchived}
+
+	for _, status := range all {
+		err := CanDeletePhoto(status)
+		if status == StatusDraft {
+			if err != nil {
+				t.Errorf("CanDeletePhoto(draft) = %v, want nil", err)
+			}
+			continue
+		}
+		if err == nil {
+			t.Errorf("CanDeletePhoto(%s) = nil, want a refusal", status)
+			continue
+		}
+		if KindOf(err) != KindConflict {
+			t.Errorf("CanDeletePhoto(%s) kind = %d, want KindConflict", status, KindOf(err))
+		}
+		if err.Error() != MsgPhotoNotDraft {
+			t.Errorf("CanDeletePhoto(%s) message = %q, want %q", status, err.Error(), MsgPhotoNotDraft)
+		}
+	}
+
+	// The draft gate is deliberately NOT CanDelete: an ever-listed draft is
+	// deletable as a photo (S-8) but refused as an item (BR-DEL-003). This
+	// pins the distinction the plan calls out.
+	listed := time.Date(2025, 5, 5, 0, 0, 0, 0, time.UTC)
+	if err := CanDeletePhoto(StatusDraft); err != nil {
+		t.Errorf("an ever-listed draft must still pass the photo gate: %v", err)
+	}
+	if err := CanDelete(StatusDraft, &listed); err == nil {
+		t.Error("CanDelete must still refuse an ever-listed draft, proving the two rules are distinct")
+	}
+}
+
 func TestCanDelete(t *testing.T) {
 	listedOnce := time.Date(2025, 5, 5, 0, 0, 0, 0, time.UTC)
 

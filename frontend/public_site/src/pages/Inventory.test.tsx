@@ -159,6 +159,37 @@ describe('filters', () => {
   });
 });
 
+describe('zero-photo rows', () => {
+  it('S-30 renders a placeholder, never a broken image, for a zero-photo row', async () => {
+    const bare = makeItem({
+      id: 'itm_bare',
+      name: 'Bare shelf',
+      image_count: 0,
+      // The list response carries no cover_image_url for a zero-photo item,
+      // which is what makeItem already leaves absent.
+    });
+    draw([bare]);
+    const row = (await screen.findByText('Bare shelf')).closest('a')!;
+    expect(row.querySelector('img')).toBeNull();
+    expect(row.querySelector('svg')).not.toBeNull();
+  });
+
+  it('still shows the cover when the API carries one', async () => {
+    const shot = makeItem({
+      id: 'itm_shot',
+      name: 'Shot shelf',
+      image_count: 1,
+      cover_image_url: 'https://example.test/cover.jpg',
+    });
+    draw([shot]);
+    const row = (await screen.findByText('Shot shelf')).closest('a')!;
+    expect(row.querySelector('img')).toHaveAttribute(
+      'src',
+      'https://example.test/cover.jpg',
+    );
+  });
+});
+
 describe('the action sheet', () => {
   it('opens after a 500 ms press and swallows the tap that would navigate', async () => {
     vi.useFakeTimers();

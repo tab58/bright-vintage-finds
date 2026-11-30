@@ -163,3 +163,6 @@ docs/plans/
 # Local Docker Compose files
 environment/local-docker/data/postgres
 environment/local-docker/data/s3
+
+# Everest doc directory
+.everest/

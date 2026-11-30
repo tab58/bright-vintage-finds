@@ -78,6 +78,47 @@ func FilenameOrNil(name string) *string {
 	return &name
 }
 
+// ImageOrder is one display_order assignment: the new order for a surviving
+// photo row, by id.
+type ImageOrder struct {
+	ImageID      string
+	DisplayOrder int
+}
+
+// CompactDisplayOrder is the single source of truth for an item's post-delete
+// sequence. Given the item's live photos (in display order, as the repository
+// returns them) and the id to remove, it returns one assignment per surviving
+// row, renumbered 0..n-2 and preserving their relative order, so the sequence
+// is gap-free and unique again. It is pure: no database, no storage, no lock;
+// the caller passes the result to the atomic port write. A future reorder
+// feature calls the same operation with a different permutation.
+//
+// The removed row must be present; its absence is NotFound, so the function
+// cannot silently renumber a stale set.
+func CompactDisplayOrder(images []ItemImage, removed string) ([]ImageOrder, error) {
+	found := false
+	for _, img := range images {
+		if img.ID == removed {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil, NotFound("photo not found")
+	}
+
+	compacted := make([]ImageOrder, 0, len(images)-1)
+	order := 0
+	for _, img := range images {
+		if img.ID == removed {
+			continue
+		}
+		compacted = append(compacted, ImageOrder{ImageID: img.ID, DisplayOrder: order})
+		order++
+	}
+	return compacted, nil
+}
+
 // Cover is the photo a list view shows for an item: the first in display
 // order. Images are expected in display order, as the repository returns them.
 func Cover(images []ItemImage) (ItemImage, bool) {

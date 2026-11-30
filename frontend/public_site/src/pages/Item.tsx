@@ -11,6 +11,7 @@ import {
   Tag,
   Trash2,
   Undo2,
+  X,
 } from 'lucide-react';
 import { ChipPicker } from '@/components/chip-picker';
 import {
@@ -27,10 +28,13 @@ import {
   type ItemFields,
 } from '@/components/item-fields';
 import { ListItDialog } from '@/components/list-it-dialog';
+import { PhotoDeleteDialog } from '@/components/photo-delete-dialog';
 import { itemSubtitle } from '@/inventory/display';
+import { classifyDeleteError } from '@/inventory/photo-delete';
 import {
   canAddPhotos as photosEditable,
   canDelete as deletable,
+  canDeletePhoto,
   canList as listable,
   isReadOnly,
   STATUS_LABEL,
@@ -59,6 +63,7 @@ import {
   createLabel,
   createSellingPlace,
   deleteItem,
+  deleteItemImage,
   getItem,
   listItemImages,
   listLabels,
@@ -106,6 +111,21 @@ export default function ItemPage() {
   const [sellOpen, setSellOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // The photo the confirm dialog was opened for. Null when no dialog is open.
+  const [photoToDelete, setPhotoToDelete] = useState<string | null>(null);
+  // The outcome of the last photo delete, shown as a notice under the strip.
+  // `retry` is present only for the outcomes the owner may retry by hand.
+  const [photoNotice, setPhotoNotice] = useState<{
+    message: string;
+    retry?: string;
+  } | null>(null);
+  // A photo delete that found the item itself gone: there is no surface left,
+  // so the page shows the not-found notice instead of a strip.
+  const [itemGone, setItemGone] = useState(false);
+  // Set when the API refused with the draft-only 409: the item is no longer a
+  // draft, so the strip drops the per-photo affordance even before the reload
+  // catches up (S-4b, S-35).
+  const [photoDeletesBlocked, setPhotoDeletesBlocked] = useState(false);
   const cameraInput = useRef<HTMLInputElement>(null);
   const libraryInput = useRef<HTMLInputElement>(null);
   // Details are read-only until the owner deliberately opens the form.
@@ -170,6 +190,20 @@ export default function ItemPage() {
     }
   }
 
+  if (itemGone) {
+    return (
+      <main className="mx-auto flex max-w-[480px] flex-col gap-2 p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))]">
+        <p className="text-sm text-destructive">
+          This item no longer exists — it was deleted from another device.
+          Return to the inventory list.
+        </p>
+        <Link to="/inventory" className="text-sm underline">
+          ← Back to inventory
+        </Link>
+      </main>
+    );
+  }
+
   if (error && !item) {
     return (
       <main className="mx-auto flex max-w-[480px] flex-col gap-2 p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))]">
@@ -192,6 +226,52 @@ export default function ItemPage() {
   const canAddPhotos = photosEditable(item);
   const canDelete = deletable(item);
   const canList = listable(checkedPlaces);
+  // Deleting one photo shares the add-photos gate (a draft), not canDelete:
+  // an ever-listed draft still allows it (S-8).
+  const photoDeletable = canDeletePhoto(item) && !photoDeletesBlocked;
+
+  // Confirmed photo delete: the only path that sends the request. The outcome
+  // is classified from the thrown error (inventory/photo-delete.ts) and each
+  // branch renders its own state; nothing is silently retried.
+  const deletePhoto = async (imageId: string) => {
+    setBusy(true);
+    setError(null);
+    setPhotoNotice(null);
+    try {
+      await deleteItemImage(item.id, imageId);
+      setPhotoToDelete(null);
+      setImages(await listItemImages(item.id));
+    } catch (e) {
+      const outcome = classifyDeleteError(e);
+      setPhotoToDelete(null);
+      if (outcome.kind === 'item-not-found') {
+        // No item surface is left to keep a strip on; show the notice and an
+        // explicit way back instead.
+        setItemGone(true);
+      } else if (outcome.kind === 'photo-not-found') {
+        // The photo is already gone, so reload the strip without it and say so.
+        setImages(await listItemImages(item.id).catch(() => images));
+        setPhotoNotice({ message: 'That photo is already gone.' });
+      } else if (outcome.kind === 'not-a-draft') {
+        // The item is no longer a draft: show the message and drop the
+        // affordance, without retrying (S-4b).
+        setPhotoDeletesBlocked(true);
+        setPhotoNotice({ message: outcome.message });
+      } else {
+        // failure (503/500-class) and no-response both keep the photo; the
+        // latter is reported as an unknown result with an explicit retry.
+        setPhotoNotice({
+          message:
+            outcome.kind === 'no-response'
+              ? `Delete failed — we could not reach the server, so it may or may not have been deleted. ${outcome.message}`
+              : `Delete failed: ${outcome.message}`,
+          retry: outcome.retryable ? imageId : undefined,
+        });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   function toggle(
     set: Set<string>,
@@ -264,9 +344,14 @@ export default function ItemPage() {
         </div>
       </header>
 
-      {images.length > 0 && (
+      {(images.length > 0 || canAddPhotos) && (
         <div className="border-b bg-background">
           <div className="flex gap-2 overflow-x-auto px-4 py-3">
+            {images.length === 0 && (
+              <p className="py-4 text-sm text-muted-foreground">
+                No photos yet.
+              </p>
+            )}
             {images.map((img, i) => (
               <div
                 key={img.id}
@@ -282,6 +367,19 @@ export default function ItemPage() {
                     Cover
                   </span>
                 )}
+                {photoDeletable && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhotoNotice(null);
+                      setPhotoToDelete(img.id);
+                    }}
+                    aria-label={`Delete photo ${i + 1}`}
+                    className="absolute top-1 right-1 rounded-full bg-black/60 p-0.5 text-white"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
               </div>
             ))}
             {canAddPhotos && (
@@ -295,6 +393,23 @@ export default function ItemPage() {
               </button>
             )}
           </div>
+          {photoNotice && (
+            <div className="flex items-center gap-2 px-4 pb-3">
+              <p className="min-w-0 flex-1 text-sm text-destructive">
+                {photoNotice.message}
+              </p>
+              {photoNotice.retry && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void deletePhoto(photoNotice.retry!)}
+                  className="shrink-0 text-sm font-medium underline"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -636,6 +751,15 @@ export default function ItemPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <PhotoDeleteDialog
+        open={photoToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setPhotoToDelete(null);
+        }}
+        itemName={item.name}
+        onConfirm={() => deletePhoto(photoToDelete!)}
+      />
 
       <ListItDialog
         open={listOpen}

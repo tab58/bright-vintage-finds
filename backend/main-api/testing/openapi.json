@@ -1015,6 +1015,49 @@
         "summary": "Upload a picture for an item"
       }
     },
+    "/admin/items/{id}/images/{image_id}": {
+      "delete": {
+        "operationId": "delete-item-image",
+        "parameters": [
+          {
+            "description": "Item ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Item ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Photo ID",
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "description": "Photo ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete one photo of a draft item"
+      }
+    },
     "/admin/items/{id}/sold": {
       "post": {
         "operationId": "mark-item-sold",

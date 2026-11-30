@@ -234,6 +234,44 @@ func TestPublicItemImagesGatedByStatus(t *testing.T) {
 	require.Equal(t, "https://storage.example/items/cover.jpg", *page.Items[0].CoverImageURL)
 }
 
+// S-32: a listed item with zero photos serves an empty list, not a 404. The
+// route's 404 is reserved for an item that is not for sale or does not exist,
+// so this is the one thing zero photos must not change.
+func TestS32PublicPhotoRouteServesAnEmptyListForAListedZeroPhotoItem(t *testing.T) {
+	client := testDB(t)
+	truncate(t, client)
+	ctx := context.Background()
+	gen := client.GetDBFromContext(ctx)
+	owner, err := ensureOwner(ctx, gen)
+	require.NoError(t, err)
+
+	listed := newItem(t, gen, owner, "listed with no photos", item.StatusListed)
+	draft := newItem(t, gen, owner, "draft with no photos", item.StatusDraft)
+
+	api := publicAPI(t, client, true)
+
+	resp := api.Get("/public/items/" + listed.ID + "/images")
+	require.Equal(t, 200, resp.Code,
+		"a listed zero-photo item is a normal, servable state, not a 404")
+	var imgs []*PublicImageOutput
+	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &imgs))
+	require.Empty(t, imgs)
+	// The wire contract is an empty array, never null.
+	require.NotEqual(t, "null", resp.Body.String())
+
+	// I-7's other direction on the same test: an unlisted and a missing item
+	// still read as not found.
+	require.Equal(t, 404, api.Get("/public/items/"+draft.ID+"/images").Code,
+		"a draft's photos stay private")
+	require.Equal(t, 404, api.Get("/public/items/nosuchid/images").Code)
+
+	// The card's own fields carry the zero-photo facts too.
+	page := getPublicPage(t, api, "/public/items")
+	require.Len(t, page.Items, 1)
+	require.Equal(t, 0, page.Items[0].ImageCount)
+	require.Nil(t, page.Items[0].CoverImageURL)
+}
+
 // The filter lists advertise only what a visitor can actually find.
 func TestPublicFiltersFromListedItemsOnly(t *testing.T) {
 	client := testDB(t)

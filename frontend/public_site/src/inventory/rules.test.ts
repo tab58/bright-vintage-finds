@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canAddPhotos,
   canDelete,
+  canDeletePhoto,
   canList,
   isReadOnly,
   MOVES,
@@ -55,6 +56,24 @@ describe('canDelete', () => {
   it('never allows a live listing or a sale', () => {
     expect(canDelete(makeItem({ status: 'listed' }))).toBe(false);
     expect(canDelete(makeItem({ status: 'sold' }))).toBe(false);
+  });
+});
+
+describe('canDeletePhoto', () => {
+  it('allows a photo delete only while the item is a draft', () => {
+    expect(canDeletePhoto(makeItem({ status: 'draft' }))).toBe(true);
+    for (const status of ['listed', 'sold', 'archived'] as const) {
+      expect(canDeletePhoto(makeItem({ status }))).toBe(false);
+    }
+  });
+
+  it('allows an ever-listed draft, where canDelete refuses — the S-8 discriminator', () => {
+    const item = makeItem({
+      status: 'draft',
+      first_listed_at: '2026-02-01T00:00:00Z',
+    });
+    expect(canDeletePhoto(item)).toBe(true);
+    expect(canDelete(item)).toBe(false);
   });
 });
 

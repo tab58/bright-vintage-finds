@@ -11,6 +11,22 @@ const base: string =
 // re-run the login as a real navigation (see reauth below).
 const REAUTH_KEY = 'access-reauth';
 
+// A response that reached the origin and came back non-ok. Carries the two
+// fields a caller branches on — the status and the API's own `detail` — rather
+// than making every caller re-parse the message. The message keeps the exact
+// "status: detail" shape the tests and the UI already read.
+export class ApiError extends Error {
+  readonly status: number;
+  readonly detail: string;
+
+  constructor(status: number, detail: string) {
+    super(`${status}: ${detail}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
 // Exported so the public catalog client (api/public.ts) shares the same base
 // resolution and error unwrapping.
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -33,7 +49,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // non-JSON error body
     }
-    throw new Error(`${res.status}: ${detail}`);
+    throw new ApiError(res.status, detail);
   }
   if (res.status === 204) return undefined as T;
   return res.json();
@@ -242,4 +258,15 @@ export async function uploadImage(
     { method: 'POST', body: form },
   );
   return unwrap(out);
+}
+
+// Permanently removes one photo of a draft item. The request's outcome is
+// classified by the caller (inventory/photo-delete.ts) from the thrown error.
+export function deleteItemImage(
+  itemId: string,
+  imageId: string,
+): Promise<void> {
+  return request<void>(`/admin/items/${itemId}/images/${imageId}`, {
+    method: 'DELETE',
+  });
 }
