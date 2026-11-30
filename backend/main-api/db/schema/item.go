@@ -95,10 +95,10 @@ func (Item) Fields() []ent.Field {
 			Optional().
 			Nillable(),
 
-		// Whatnot listing ID (assigned by Whatnot); unique when present.
-		field.String("whatnot_number").
-			Optional().
-			Nillable().
+		// Shown in front of the name ("5. little wooden duck"). Assigned once
+		// on create, counting up from 1, and never changed or reused.
+		field.Int("number").
+			Immutable().
 			Unique(),
 
 		// Set together when the item sells; sales insight is computed from these.
@@ -122,6 +122,10 @@ func (Item) Edges() []ent.Edge {
 			Required(),
 
 		edge.To("images", ItemImage.Type),
+
+		// The item's product on Whatnot, once a listing has been pushed there.
+		edge.To("whatnot_product", WhatnotProduct.Type).
+			Unique(),
 
 		// Places this item is (or was) listed for sale.
 		edge.To("selling_places", SellingPlace.Type),

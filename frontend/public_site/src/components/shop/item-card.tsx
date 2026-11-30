@@ -37,7 +37,7 @@ export function ItemCard({
 
       <div className="flex grow flex-col gap-1 px-4 py-3">
         <h3 className="font-display text-base leading-snug text-parlor-ink">
-          {item.name}
+          {item.title}
         </h3>
         {caption && (
           <p className="line-clamp-2 text-[0.7rem] tracking-[0.12em] text-parlor-muted uppercase">

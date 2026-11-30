@@ -96,6 +96,10 @@ export type ItemStatus = 'draft' | 'listed' | 'sold' | 'archived';
 
 export interface Item {
   id: string;
+  // Counts up from 1 in creation order and never changes.
+  number: number;
+  // "<number>. <name>", formatted by the API; show this, edit `name`.
+  title: string;
   name: string;
   description?: string;
   category?: string;
@@ -112,7 +116,6 @@ export interface Item {
   weight_lbs?: number;
   weight_oz?: number;
   notes?: string;
-  whatnot_number?: string;
   selling_places: string[];
   labels: string[];
   selling_place_ids: string[];
@@ -125,8 +128,20 @@ export interface Item {
   sold_at?: string;
   sold_place?: string;
   sold_place_id?: string;
+  // The item's counterpart on Whatnot; absent until a listing is pushed there.
+  whatnot?: WhatnotListing;
   created_at: string;
   updated_at: string;
+}
+
+// How far an item's push to Whatnot got. `failed` carries `last_error`, worded
+// for the owner; `product_url` opens the product in the Whatnot dashboard.
+export interface WhatnotListing {
+  status: 'pending' | 'synced' | 'failed';
+  product_id?: string;
+  product_url?: string;
+  last_error?: string;
+  synced_at?: string;
 }
 
 export interface ItemBody {
@@ -143,7 +158,6 @@ export interface ItemBody {
   weight_lbs?: number;
   weight_oz?: number;
   notes?: string;
-  whatnot_number?: string;
   selling_place_ids?: string[];
   label_ids?: string[];
   status?: ItemStatus;
@@ -156,7 +170,7 @@ export interface ListFilters {
   query?: string;
   place_id?: string;
   label_id?: string;
-  whatnot_number?: string;
+  number?: string;
   status?: string;
 }
 
@@ -188,7 +202,7 @@ export interface ItemFilters {
   query?: string;
   place_id?: string;
   label_id?: string;
-  whatnot_number?: string;
+  number?: string;
   status?: string;
 }
 
@@ -234,6 +248,12 @@ export function markItemSold(id: string, body: MarkSoldBody): Promise<Item> {
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+// Pushes a listed item to Whatnot: the retry after a failure, or the first
+// push for an item that had Whatnot ticked after it was listed.
+export function pushItemToWhatnot(id: string): Promise<Item> {
+  return request<Item>(`/admin/items/${id}/whatnot/push`, { method: 'POST' });
 }
 
 export function deleteItem(id: string): Promise<void> {

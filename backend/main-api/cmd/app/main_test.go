@@ -101,7 +101,7 @@ func TestSeedSucceedsOnAFreshDatabase(t *testing.T) {
 // An unopenable database aborts the boot too: without one there is no
 // application, and in production that is fatal (BR-OPS-001).
 func TestBootstrapFailsOnAnUnusableDatabaseURL(t *testing.T) {
-	if _, err := bootstrap("://not-a-dsn", nil); err == nil {
+	if _, err := bootstrap(&config.Config{MainDBURL: "://not-a-dsn"}, nil); err == nil {
 		t.Fatal("bootstrap() = nil error, want a boot failure")
 	}
 }

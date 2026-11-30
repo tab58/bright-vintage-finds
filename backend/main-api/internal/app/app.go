@@ -32,6 +32,12 @@ type Config struct {
 	// has none, and the photo use cases report that rather than failing on a
 	// missing bucket.
 	Store ports.ImageStore
+	// Whatnot pushes listings to Whatnot. Optional: nil means the deployment
+	// has no Whatnot token, and listing an item never calls out.
+	Whatnot ports.WhatnotGateway
+	// WhatnotListings records each item's counterpart on Whatnot. Optional,
+	// but the push needs it: without it nothing is pushed.
+	WhatnotListings ports.WhatnotListingRepository
 	// Now reads the current time. Optional: defaults to ports.SystemClock.
 	Now ports.Clock
 	// NewID mints the opaque id in an object key. Optional: defaults to KSUID.
@@ -49,8 +55,12 @@ type Application struct {
 	// store is nil when the deployment has no object storage; every use of it
 	// is guarded, and a nil store means photos have no URLs.
 	store ports.ImageStore
-	now   ports.Clock
-	newID ports.IDGenerator
+	// whatnot and whatnotRows are nil when the deployment does not push to
+	// Whatnot; whatnotEnabled is the one check.
+	whatnot     ports.WhatnotGateway
+	whatnotRows ports.WhatnotListingRepository
+	now         ports.Clock
+	newID       ports.IDGenerator
 }
 
 // New wires an Application over the ports in cfg, filling in the optional
@@ -69,8 +79,12 @@ func New(cfg Config) *Application {
 		places: cfg.Places,
 		owner:  cfg.Owner,
 		store:  cfg.Store,
-		now:    cfg.Now,
-		newID:  cfg.NewID,
+
+		whatnot:     cfg.Whatnot,
+		whatnotRows: cfg.WhatnotListings,
+
+		now:   cfg.Now,
+		newID: cfg.NewID,
 	}
 }
 

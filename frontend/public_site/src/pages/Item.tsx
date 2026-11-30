@@ -35,6 +35,8 @@ import {
   canAddPhotos as photosEditable,
   canDelete as deletable,
   canDeletePhoto,
+  canPushToWhatnot,
+  missingForWhatnot,
   canList as listable,
   isReadOnly,
   STATUS_LABEL,
@@ -69,6 +71,7 @@ import {
   listLabels,
   listSellingPlaces,
   markItemSold,
+  pushItemToWhatnot,
   updateItem,
   uploadImage,
   type Item,
@@ -89,6 +92,15 @@ const STATUS_STYLE: Record<ItemStatus, string> = {
   sold: 'bg-emerald-600 text-white',
   archived: 'bg-muted text-muted-foreground',
 };
+
+// What the Whatnot card's pill says. "Draft on Whatnot": the push creates the
+// product but leaves publishing it to the owner.
+const WHATNOT_STATUS = {
+  none: 'Not sent',
+  pending: 'Sending…',
+  synced: 'Draft on Whatnot',
+  failed: 'Push failed',
+} as const;
 
 export default function ItemPage() {
   const { id } = useParams();
@@ -225,7 +237,13 @@ export default function ItemPage() {
   const readOnly = isReadOnly(item);
   const canAddPhotos = photosEditable(item);
   const canDelete = deletable(item);
-  const canList = listable(checkedPlaces);
+  // Whatnot needs a package size and weight, so ticking it raises the bar
+  // for listing. Read from the ticked set: that is what the list move saves.
+  const whatnotMissing = missingForWhatnot(
+    item,
+    places.filter((p) => checkedPlaces.has(p.id)).map((p) => p.name),
+  );
+  const canList = listable(checkedPlaces) && whatnotMissing.length === 0;
   // Deleting one photo shares the add-photos gate (a draft), not canDelete:
   // an ever-listed draft still allows it (S-8).
   const photoDeletable = canDeletePhoto(item) && !photoDeletesBlocked;
@@ -332,7 +350,7 @@ export default function ItemPage() {
           </Button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[17px] leading-tight font-semibold tracking-tight">
-              {item.name}
+              {item.title}
             </h1>
             <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
           </div>
@@ -432,7 +450,46 @@ export default function ItemPage() {
               />
               <SaleRow label="Sold on" value={soldAt || '—'} />
               <SaleRow label="Sold at" value={item.sold_place ?? '—'} />
-              <SaleRow label="Whatnot number" value={fields.whatnot || '—'} />
+            </CardContent>
+          </Card>
+        )}
+
+        {(item.whatnot || canPushToWhatnot(item)) && (
+          <Card>
+            <CardContent className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold">Whatnot</h2>
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
+                  {WHATNOT_STATUS[item.whatnot?.status ?? 'none']}
+                </span>
+              </div>
+              {item.whatnot?.status === 'failed' && (
+                <p className="text-sm text-destructive">
+                  {item.whatnot.last_error}
+                </p>
+              )}
+              {item.whatnot?.product_url && (
+                <a
+                  className="text-sm underline"
+                  href={item.whatnot.product_url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open on Whatnot
+                </a>
+              )}
+              {canPushToWhatnot(item) && (
+                <Button
+                  variant="outline"
+                  className="h-11 w-full"
+                  disabled={busy}
+                  onClick={() =>
+                    run('Whatnot push', () => pushItemToWhatnot(item.id))
+                  }
+                >
+                  {item.whatnot ? 'Retry push' : 'Push to Whatnot'}
+                </Button>
+              )}
             </CardContent>
           </Card>
         )}
@@ -535,24 +592,6 @@ export default function ItemPage() {
           </>
         )}
 
-        {!editing && !readOnly && (
-          <Card>
-            <CardContent className="space-y-2">
-              <Label htmlFor="item-whatnot">Whatnot number</Label>
-              <Input
-                id="item-whatnot"
-                className="h-11"
-                inputMode="numeric"
-                placeholder="e.g. 214"
-                value={fields.whatnot}
-                onChange={(e) =>
-                  setFields({ ...fields, whatnot: e.target.value })
-                }
-              />
-            </CardContent>
-          </Card>
-        )}
-
         {!editing && (
           <ChipPicker
             title="Selling places"
@@ -628,7 +667,9 @@ export default function ItemPage() {
               </Button>
               {!canList && (
                 <p className="text-center text-xs text-muted-foreground">
-                  Pick a selling place first
+                  {whatnotMissing.length > 0
+                    ? `Whatnot needs ${whatnotMissing.join(', ')} — add it in Edit details, or untick Whatnot`
+                    : 'Pick a selling place first'}
                 </p>
               )}
               {canDelete ? (
@@ -718,7 +759,7 @@ export default function ItemPage() {
             <DialogTitle>Delete this item?</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            “{item.name}” and its photos will be removed. This cannot be undone
+            “{item.title}” and its photos will be removed. This cannot be undone
             from the app.
           </p>
           <DialogFooter>
@@ -757,14 +798,14 @@ export default function ItemPage() {
         onOpenChange={(open) => {
           if (!open) setPhotoToDelete(null);
         }}
-        itemName={item.name}
+        itemName={item.title}
         onConfirm={() => deletePhoto(photoToDelete!)}
       />
 
       <ListItDialog
         open={listOpen}
         onOpenChange={setListOpen}
-        itemName={item.name}
+        itemName={item.title}
         defaultPriceCents={item.listing_price_cents}
         onConfirm={async (priceCents) => {
           await run('List', () =>

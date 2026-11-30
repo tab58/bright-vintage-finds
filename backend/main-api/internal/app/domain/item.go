@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 // Status is where an item sits in the selling flow: draft -> listed -> sold,
 // with archived as a side exit. Which moves are offered is the client's call;
@@ -44,7 +47,10 @@ func ParseMeasurementUnit(s string) (MeasurementUnit, error) {
 // survives the round trip through the repository; a nil pointer means the
 // column is NULL, never the zero value.
 type Item struct {
-	ID          string
+	ID string
+	// Number counts up from 1 in creation order and never changes; Title
+	// puts it in front of the name.
+	Number      int
 	Name        string
 	Description *string
 	Category    *string
@@ -64,8 +70,6 @@ type Item struct {
 	WeightOz          *float64
 	Notes             *string
 
-	WhatnotNumber *string
-
 	SellingPlaces []SellingPlace
 	Labels        []Label
 	SoldPlace     *SellingPlace
@@ -80,6 +84,11 @@ type Item struct {
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// Title is the name as the owner and shoppers see it: "5. little wooden duck".
+func (i Item) Title() string {
+	return strconv.Itoa(i.Number) + ". " + i.Name
 }
 
 // EffectiveFirstListedAt is FirstListedAt, falling back to ListedAt for rows

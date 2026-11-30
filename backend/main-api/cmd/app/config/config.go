@@ -40,6 +40,11 @@ type Config struct {
 	// unset in production fails closed, unset in development leaves admin open)
 	CFAccessTeamDomain string `mapstructure:"CF_ACCESS_TEAM_DOMAIN"` // e.g. team.cloudflareaccess.com
 	CFAccessAUD        string `mapstructure:"CF_ACCESS_AUD"`         // Access application AUD tag
+
+	// Whatnot Seller API, for pushing listings to Whatnot. Optional: with no
+	// token the push is off and listing an item never calls out. The API's
+	// base URL and the category products go under are constants, not config.
+	WhatnotAPIToken string `mapstructure:"WHATNOT_API_TOKEN" json:"-"` // personal access token; keep out of the config log line
 }
 
 func bindEnvVars() {

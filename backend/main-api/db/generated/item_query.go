@@ -12,6 +12,7 @@ import (
 	"main-api/db/generated/predicate"
 	"main-api/db/generated/sellingplace"
 	"main-api/db/generated/user"
+	"main-api/db/generated/whatnotproduct"
 	"math"
 
 	"entgo.io/ent"
@@ -23,16 +24,17 @@ import (
 // ItemQuery is the builder for querying Item entities.
 type ItemQuery struct {
 	config
-	ctx               *QueryContext
-	order             []item.OrderOption
-	inters            []Interceptor
-	predicates        []predicate.Item
-	withOwner         *UserQuery
-	withImages        *ItemImageQuery
-	withSellingPlaces *SellingPlaceQuery
-	withLabels        *LabelQuery
-	withSoldPlace     *SellingPlaceQuery
-	withFKs           bool
+	ctx                *QueryContext
+	order              []item.OrderOption
+	inters             []Interceptor
+	predicates         []predicate.Item
+	withOwner          *UserQuery
+	withImages         *ItemImageQuery
+	withWhatnotProduct *WhatnotProductQuery
+	withSellingPlaces  *SellingPlaceQuery
+	withLabels         *LabelQuery
+	withSoldPlace      *SellingPlaceQuery
+	withFKs            bool
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -106,6 +108,28 @@ func (_q *ItemQuery) QueryImages() *ItemImageQuery {
 			sqlgraph.From(item.Table, item.FieldID, selector),
 			sqlgraph.To(itemimage.Table, itemimage.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, item.ImagesTable, item.ImagesColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryWhatnotProduct chains the current query on the "whatnot_product" edge.
+func (_q *ItemQuery) QueryWhatnotProduct() *WhatnotProductQuery {
+	query := (&WhatnotProductClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(item.Table, item.FieldID, selector),
+			sqlgraph.To(whatnotproduct.Table, whatnotproduct.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, item.WhatnotProductTable, item.WhatnotProductColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -366,16 +390,17 @@ func (_q *ItemQuery) Clone() *ItemQuery {
 		return nil
 	}
 	return &ItemQuery{
-		config:            _q.config,
-		ctx:               _q.ctx.Clone(),
-		order:             append([]item.OrderOption{}, _q.order...),
-		inters:            append([]Interceptor{}, _q.inters...),
-		predicates:        append([]predicate.Item{}, _q.predicates...),
-		withOwner:         _q.withOwner.Clone(),
-		withImages:        _q.withImages.Clone(),
-		withSellingPlaces: _q.withSellingPlaces.Clone(),
-		withLabels:        _q.withLabels.Clone(),
-		withSoldPlace:     _q.withSoldPlace.Clone(),
+		config:             _q.config,
+		ctx:                _q.ctx.Clone(),
+		order:              append([]item.OrderOption{}, _q.order...),
+		inters:             append([]Interceptor{}, _q.inters...),
+		predicates:         append([]predicate.Item{}, _q.predicates...),
+		withOwner:          _q.withOwner.Clone(),
+		withImages:         _q.withImages.Clone(),
+		withWhatnotProduct: _q.withWhatnotProduct.Clone(),
+		withSellingPlaces:  _q.withSellingPlaces.Clone(),
+		withLabels:         _q.withLabels.Clone(),
+		withSoldPlace:      _q.withSoldPlace.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -401,6 +426,17 @@ func (_q *ItemQuery) WithImages(opts ...func(*ItemImageQuery)) *ItemQuery {
 		opt(query)
 	}
 	_q.withImages = query
+	return _q
+}
+
+// WithWhatnotProduct tells the query-builder to eager-load the nodes that are connected to
+// the "whatnot_product" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ItemQuery) WithWhatnotProduct(opts ...func(*WhatnotProductQuery)) *ItemQuery {
+	query := (&WhatnotProductClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withWhatnotProduct = query
 	return _q
 }
 
@@ -516,9 +552,10 @@ func (_q *ItemQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Item, e
 		nodes       = []*Item{}
 		withFKs     = _q.withFKs
 		_spec       = _q.querySpec()
-		loadedTypes = [5]bool{
+		loadedTypes = [6]bool{
 			_q.withOwner != nil,
 			_q.withImages != nil,
+			_q.withWhatnotProduct != nil,
 			_q.withSellingPlaces != nil,
 			_q.withLabels != nil,
 			_q.withSoldPlace != nil,
@@ -558,6 +595,12 @@ func (_q *ItemQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Item, e
 		if err := _q.loadImages(ctx, query, nodes,
 			func(n *Item) { n.Edges.Images = []*ItemImage{} },
 			func(n *Item, e *ItemImage) { n.Edges.Images = append(n.Edges.Images, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withWhatnotProduct; query != nil {
+		if err := _q.loadWhatnotProduct(ctx, query, nodes, nil,
+			func(n *Item, e *WhatnotProduct) { n.Edges.WhatnotProduct = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -642,6 +685,34 @@ func (_q *ItemQuery) loadImages(ctx context.Context, query *ItemImageQuery, node
 		node, ok := nodeids[*fk]
 		if !ok {
 			return fmt.Errorf(`unexpected referenced foreign-key "item_images" returned %v for node %v`, *fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *ItemQuery) loadWhatnotProduct(ctx context.Context, query *WhatnotProductQuery, nodes []*Item, init func(*Item), assign func(*Item, *WhatnotProduct)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[string]*Item)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+	}
+	query.withFKs = true
+	query.Where(predicate.WhatnotProduct(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(item.WhatnotProductColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.item_whatnot_product
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "item_whatnot_product" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "item_whatnot_product" returned %v for node %v`, *fk, n.ID)
 		}
 		assign(node, n)
 	}

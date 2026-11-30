@@ -15,6 +15,7 @@ import (
 func toItem(row *generated.Item) domain.Item {
 	it := domain.Item{
 		ID:                   row.ID,
+		Number:               row.Number,
 		Name:                 row.Name,
 		Description:          row.Description,
 		Category:             row.Category,
@@ -31,7 +32,6 @@ func toItem(row *generated.Item) domain.Item {
 		WeightLbs:            row.WeightLbs,
 		WeightOz:             row.WeightOz,
 		Notes:                row.Notes,
-		WhatnotNumber:        row.WhatnotNumber,
 		ListedAt:             row.ListedAt,
 		FirstListedAt:        row.FirstListedAt,
 		SoldPriceCents:       row.SoldPriceCents,

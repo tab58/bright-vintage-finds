@@ -13,28 +13,23 @@ import (
 // reproduce are worth checking on their own: a fake that quietly disagrees
 // with the real adapter turns a green service test into a false negative.
 
-func TestItemRepoWhatnotNumberIsUnique(t *testing.T) {
+func TestItemRepoNumbersCountUpAndAreNeverReused(t *testing.T) {
 	ctx := context.Background()
 	repo := NewItemRepo()
 
-	if _, err := repo.Create(ctx, domain.NewItem{Name: "a", WhatnotNumber: ptr("WN-1")}); err != nil {
-		t.Fatalf("first create: %v", err)
+	a, _ := repo.Create(ctx, domain.NewItem{Name: "a"})
+	b, _ := repo.Create(ctx, domain.NewItem{Name: "b"})
+	if a.Number != 1 || b.Number != 2 {
+		t.Fatalf("numbers = %d, %d, want 1, 2", a.Number, b.Number)
 	}
 
-	_, err := repo.Create(ctx, domain.NewItem{Name: "b", WhatnotNumber: ptr("WN-1")})
-	if !errors.Is(err, domain.ErrConflict) {
-		t.Fatalf("second create err = %v, want conflict", err)
+	// The real adapter counts soft-deleted rows when it picks the next number.
+	if err := repo.SoftDelete(ctx, b.ID); err != nil {
+		t.Fatalf("SoftDelete: %v", err)
 	}
-	if err.Error() != "an item with this Whatnot number already exists" {
-		t.Errorf("message = %q", err.Error())
-	}
-
-	// A number is only taken while some row holds it; empty stays free.
-	if _, err := repo.Create(ctx, domain.NewItem{Name: "c"}); err != nil {
-		t.Fatalf("create without a number: %v", err)
-	}
-	if _, err := repo.Create(ctx, domain.NewItem{Name: "d"}); err != nil {
-		t.Fatalf("second create without a number: %v", err)
+	c, _ := repo.Create(ctx, domain.NewItem{Name: "c"})
+	if c.Number != 3 {
+		t.Errorf("number after a delete = %d, want 3", c.Number)
 	}
 }
 
@@ -113,10 +108,9 @@ func TestItemRepoUpdateAppliesTheTriState(t *testing.T) {
 	ctx := context.Background()
 	repo := NewItemRepo()
 	it, _ := repo.Create(ctx, domain.NewItem{
-		Name:          "lamp",
-		Notes:         ptr("chipped"),
-		WhatnotNumber: ptr("WN-9"),
-		Category:      ptr("Lighting"),
+		Name:     "lamp",
+		Notes:    ptr("chipped"),
+		Category: ptr("Lighting"),
 	})
 
 	// Leave: nothing named, nothing changes.
@@ -138,12 +132,11 @@ func TestItemRepoUpdateAppliesTheTriState(t *testing.T) {
 	}
 
 	got, _ = repo.Update(ctx, it.ID, domain.ItemPatch{
-		Name:          "lamp",
-		Notes:         domain.Clearable(ptr("")),
-		WhatnotNumber: domain.Clearable(ptr("")),
+		Name:  "lamp",
+		Notes: domain.Clearable(ptr("")),
 	})
-	if got.Notes != nil || got.WhatnotNumber != nil {
-		t.Errorf("clear left notes=%v whatnot=%v, want nil", got.Notes, got.WhatnotNumber)
+	if got.Notes != nil {
+		t.Errorf("clear left notes=%v, want nil", got.Notes)
 	}
 	if got.Category == nil || *got.Category != "Lighting" {
 		t.Errorf("unmentioned category = %v, want untouched", got.Category)

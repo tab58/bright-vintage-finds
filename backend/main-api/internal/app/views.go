@@ -19,6 +19,9 @@ type ItemView struct {
 	// CoverImageURL is a short-lived URL for the first photo. It is absent
 	// when the item has none, or when the deployment has no object storage.
 	CoverImageURL *string
+	// Whatnot is the item's counterpart on Whatnot. It is nil for an item
+	// that was never pushed there.
+	Whatnot *domain.WhatnotListing
 }
 
 // ImageView is a photo with a URL the caller can fetch it from.
@@ -74,9 +77,6 @@ type ItemInput struct {
 	// Notes is the owner's private note. It is clearable: an empty string
 	// clears the column rather than storing "".
 	Notes *string
-	// WhatnotNumber is the item's number in a Whatnot show. It is clearable,
-	// and unique when present, so a cleared one must become NULL.
-	WhatnotNumber *string
 	// SellingPlaceIDs are the places the item is offered on. On update a nil
 	// slice leaves the set alone and a non-nil one replaces it wholesale.
 	SellingPlaceIDs []string
@@ -107,8 +107,8 @@ type ItemFilterInput struct {
 	PlaceID string
 	// LabelID keeps only items carrying that label.
 	LabelID string
-	// WhatnotNumber keeps only the item with that number.
-	WhatnotNumber string
+	// Number keeps only the item with that number; 0 does not filter.
+	Number int
 	// Status keeps only items in that status: "draft", "listed", "sold" or
 	// "archived". Anything else is rejected.
 	Status string

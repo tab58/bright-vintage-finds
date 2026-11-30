@@ -51,6 +51,9 @@ func (r *FakeItemRepo) Add(it domain.Item) domain.Item {
 	if it.ID == "" {
 		it.ID = r.ids.next()
 	}
+	if it.Number == 0 {
+		it.Number = len(r.items) + 1
+	}
 	if it.Status == "" {
 		it.Status = domain.StatusDraft
 	}
@@ -82,13 +85,13 @@ func (r *FakeItemRepo) Create(_ context.Context, in domain.NewItem) (domain.Item
 	if r.Err != nil {
 		return domain.Item{}, r.Err
 	}
-	if err := r.checkWhatnotFree(in.WhatnotNumber, ""); err != nil {
-		return domain.Item{}, err
-	}
 	r.LastOwnerID = in.OwnerID
 
+	// Items are never removed from the slice, so its length is the highest
+	// number handed out.
 	it := domain.Item{
 		ID:                   r.ids.next(),
+		Number:               len(r.items) + 1,
 		Name:                 in.Name,
 		Description:          in.Description,
 		Category:             in.Category,
@@ -105,7 +108,6 @@ func (r *FakeItemRepo) Create(_ context.Context, in domain.NewItem) (domain.Item
 		WeightLbs:            in.WeightLbs,
 		WeightOz:             in.WeightOz,
 		Notes:                in.Notes,
-		WhatnotNumber:        in.WhatnotNumber,
 		ListedAt:             in.ListedAt,
 		FirstListedAt:        in.FirstListedAt,
 		CreatedAt:            FixedTime,
@@ -155,7 +157,7 @@ func (r *FakeItemRepo) List(_ context.Context, f domain.ItemFilter) ([]domain.It
 		if f.LabelID != "" && !contains(r.labelIDs[it.ID], f.LabelID) {
 			continue
 		}
-		if f.WhatnotNumber != "" && (it.WhatnotNumber == nil || *it.WhatnotNumber != f.WhatnotNumber) {
+		if f.Number != 0 && it.Number != f.Number {
 			continue
 		}
 		if f.Status != nil && it.Status != *f.Status {
@@ -257,11 +259,6 @@ func (r *FakeItemRepo) Update(_ context.Context, id string, p domain.ItemPatch) 
 	if !ok {
 		return domain.Item{}, domain.NotFound("item not found")
 	}
-	if p.WhatnotNumber.Action == domain.FieldSet {
-		if err := r.checkWhatnotFree(&p.WhatnotNumber.Value, id); err != nil {
-			return domain.Item{}, err
-		}
-	}
 
 	it := r.items[i]
 	it.Name = p.Name
@@ -280,7 +277,6 @@ func (r *FakeItemRepo) Update(_ context.Context, id string, p domain.ItemPatch) 
 	setPtr(&it.SoldPriceCents, p.SoldPriceCents)
 	setPtr(&it.SoldAt, p.SoldAt)
 	applyClearable(&it.Notes, p.Notes)
-	applyClearable(&it.WhatnotNumber, p.WhatnotNumber)
 
 	if p.MeasurementUnit != nil {
 		it.MeasurementUnit = *p.MeasurementUnit
@@ -335,23 +331,6 @@ func (r *FakeItemRepo) SoftDelete(_ context.Context, id string) error {
 		return domain.NotFound("item not found")
 	}
 	r.deleted[id] = true
-	return nil
-}
-
-// checkWhatnotFree mirrors the unique index on whatnot_number: a value may
-// repeat only across rows that have none.
-func (r *FakeItemRepo) checkWhatnotFree(number *string, exceptID string) error {
-	if number == nil || *number == "" {
-		return nil
-	}
-	for _, it := range r.items {
-		if it.ID == exceptID || it.WhatnotNumber == nil {
-			continue
-		}
-		if *it.WhatnotNumber == *number {
-			return domain.Conflict("an item with this Whatnot number already exists")
-		}
-	}
 	return nil
 }
 

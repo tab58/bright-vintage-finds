@@ -165,9 +165,9 @@ func Notes(v string) predicate.Item {
 	return predicate.Item(sql.FieldEQ(FieldNotes, v))
 }
 
-// WhatnotNumber applies equality check predicate on the "whatnot_number" field. It's identical to WhatnotNumberEQ.
-func WhatnotNumber(v string) predicate.Item {
-	return predicate.Item(sql.FieldEQ(FieldWhatnotNumber, v))
+// Number applies equality check predicate on the "number" field. It's identical to NumberEQ.
+func Number(v int) predicate.Item {
+	return predicate.Item(sql.FieldEQ(FieldNumber, v))
 }
 
 // SoldPriceCents applies equality check predicate on the "sold_price_cents" field. It's identical to SoldPriceCentsEQ.
@@ -1335,79 +1335,44 @@ func NotesContainsFold(v string) predicate.Item {
 	return predicate.Item(sql.FieldContainsFold(FieldNotes, v))
 }
 
-// WhatnotNumberEQ applies the EQ predicate on the "whatnot_number" field.
-func WhatnotNumberEQ(v string) predicate.Item {
-	return predicate.Item(sql.FieldEQ(FieldWhatnotNumber, v))
+// NumberEQ applies the EQ predicate on the "number" field.
+func NumberEQ(v int) predicate.Item {
+	return predicate.Item(sql.FieldEQ(FieldNumber, v))
 }
 
-// WhatnotNumberNEQ applies the NEQ predicate on the "whatnot_number" field.
-func WhatnotNumberNEQ(v string) predicate.Item {
-	return predicate.Item(sql.FieldNEQ(FieldWhatnotNumber, v))
+// NumberNEQ applies the NEQ predicate on the "number" field.
+func NumberNEQ(v int) predicate.Item {
+	return predicate.Item(sql.FieldNEQ(FieldNumber, v))
 }
 
-// WhatnotNumberIn applies the In predicate on the "whatnot_number" field.
-func WhatnotNumberIn(vs ...string) predicate.Item {
-	return predicate.Item(sql.FieldIn(FieldWhatnotNumber, vs...))
+// NumberIn applies the In predicate on the "number" field.
+func NumberIn(vs ...int) predicate.Item {
+	return predicate.Item(sql.FieldIn(FieldNumber, vs...))
 }
 
-// WhatnotNumberNotIn applies the NotIn predicate on the "whatnot_number" field.
-func WhatnotNumberNotIn(vs ...string) predicate.Item {
-	return predicate.Item(sql.FieldNotIn(FieldWhatnotNumber, vs...))
+// NumberNotIn applies the NotIn predicate on the "number" field.
+func NumberNotIn(vs ...int) predicate.Item {
+	return predicate.Item(sql.FieldNotIn(FieldNumber, vs...))
 }
 
-// WhatnotNumberGT applies the GT predicate on the "whatnot_number" field.
-func WhatnotNumberGT(v string) predicate.Item {
-	return predicate.Item(sql.FieldGT(FieldWhatnotNumber, v))
+// NumberGT applies the GT predicate on the "number" field.
+func NumberGT(v int) predicate.Item {
+	return predicate.Item(sql.FieldGT(FieldNumber, v))
 }
 
-// WhatnotNumberGTE applies the GTE predicate on the "whatnot_number" field.
-func WhatnotNumberGTE(v string) predicate.Item {
-	return predicate.Item(sql.FieldGTE(FieldWhatnotNumber, v))
+// NumberGTE applies the GTE predicate on the "number" field.
+func NumberGTE(v int) predicate.Item {
+	return predicate.Item(sql.FieldGTE(FieldNumber, v))
 }
 
-// WhatnotNumberLT applies the LT predicate on the "whatnot_number" field.
-func WhatnotNumberLT(v string) predicate.Item {
-	return predicate.Item(sql.FieldLT(FieldWhatnotNumber, v))
+// NumberLT applies the LT predicate on the "number" field.
+func NumberLT(v int) predicate.Item {
+	return predicate.Item(sql.FieldLT(FieldNumber, v))
 }
 
-// WhatnotNumberLTE applies the LTE predicate on the "whatnot_number" field.
-func WhatnotNumberLTE(v string) predicate.Item {
-	return predicate.Item(sql.FieldLTE(FieldWhatnotNumber, v))
-}
-
-// WhatnotNumberContains applies the Contains predicate on the "whatnot_number" field.
-func WhatnotNumberContains(v string) predicate.Item {
-	return predicate.Item(sql.FieldContains(FieldWhatnotNumber, v))
-}
-
-// WhatnotNumberHasPrefix applies the HasPrefix predicate on the "whatnot_number" field.
-func WhatnotNumberHasPrefix(v string) predicate.Item {
-	return predicate.Item(sql.FieldHasPrefix(FieldWhatnotNumber, v))
-}
-
-// WhatnotNumberHasSuffix applies the HasSuffix predicate on the "whatnot_number" field.
-func WhatnotNumberHasSuffix(v string) predicate.Item {
-	return predicate.Item(sql.FieldHasSuffix(FieldWhatnotNumber, v))
-}
-
-// WhatnotNumberIsNil applies the IsNil predicate on the "whatnot_number" field.
-func WhatnotNumberIsNil() predicate.Item {
-	return predicate.Item(sql.FieldIsNull(FieldWhatnotNumber))
-}
-
-// WhatnotNumberNotNil applies the NotNil predicate on the "whatnot_number" field.
-func WhatnotNumberNotNil() predicate.Item {
-	return predicate.Item(sql.FieldNotNull(FieldWhatnotNumber))
-}
-
-// WhatnotNumberEqualFold applies the EqualFold predicate on the "whatnot_number" field.
-func WhatnotNumberEqualFold(v string) predicate.Item {
-	return predicate.Item(sql.FieldEqualFold(FieldWhatnotNumber, v))
-}
-
-// WhatnotNumberContainsFold applies the ContainsFold predicate on the "whatnot_number" field.
-func WhatnotNumberContainsFold(v string) predicate.Item {
-	return predicate.Item(sql.FieldContainsFold(FieldWhatnotNumber, v))
+// NumberLTE applies the LTE predicate on the "number" field.
+func NumberLTE(v int) predicate.Item {
+	return predicate.Item(sql.FieldLTE(FieldNumber, v))
 }
 
 // SoldPriceCentsEQ applies the EQ predicate on the "sold_price_cents" field.
@@ -1623,6 +1588,29 @@ func HasImages() predicate.Item {
 func HasImagesWith(preds ...predicate.ItemImage) predicate.Item {
 	return predicate.Item(func(s *sql.Selector) {
 		step := newImagesStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasWhatnotProduct applies the HasEdge predicate on the "whatnot_product" edge.
+func HasWhatnotProduct() predicate.Item {
+	return predicate.Item(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, WhatnotProductTable, WhatnotProductColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasWhatnotProductWith applies the HasEdge predicate on the "whatnot_product" edge with a given conditions (other predicates).
+func HasWhatnotProductWith(preds ...predicate.WhatnotProduct) predicate.Item {
+	return predicate.Item(func(s *sql.Selector) {
+		step := newWhatnotProductStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

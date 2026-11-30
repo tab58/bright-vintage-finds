@@ -70,7 +70,7 @@ The only entity with rules. Everything else exists to describe items.
 | `extra_measurements` | nullable string | Free text for dimensions the columns don't cover |
 | `weight_lbs`, `weight_oz` | nullable | Shipping weight, split into whole pounds + ounces |
 | `notes` | nullable string | Owner's private note. Clearable (see §5.4). Never public |
-| `whatnot_number` | nullable string | The item's number in a Whatnot show. Unique **when present**. Clearable. Never public |
+| `number` | int, unique | 1, 2, 3… in creation order. Assigned once on create, never editable, never reused after a delete. **Public**: shoppers ask for a piece by it. Responses also carry `title`, the display form `"<number>. <name>"` (e.g. "5. little wooden duck") |
 | `selling_places` | many-to-many | Where it is offered. At least one is required by the PWA before listing |
 | `labels` | many-to-many | Tags for finding it later; also the shop front's tag filter |
 | `listed_at` | nullable timestamp | Times the **current** listing. Stamped on the way in, cleared on the way back to draft |
@@ -88,6 +88,7 @@ dollars at the edge; nothing stores a float price.
 | **SellingPlace** | A platform or venue: Whatnot, Local store, Facebook, Mercari, eBay, Poshmark | Names are unique. The six builtins are seeded idempotently at boot; the owner can add custom ones. Soft delete only. A place with sales against it cannot be hard-deleted (`ON DELETE RESTRICT` on the sold edge) |
 | **Label** | An item-type tag, e.g. "Glassware" | Unique names, soft delete, owner-created |
 | **ItemImage** | One stored photo: bucket, key, filename, content type, display order | The object lives in S3; the row is only a reference. `display_order` decides sequence; the first is the cover |
+| **WhatnotProduct** | An item's counterpart on Whatnot: status (`pending` \| `synced` \| `failed`), Whatnot's product and variant ids, dashboard link, the category/title/price that were sent, the last error, and Whatnot's replies verbatim | At most one per item, created by the first push and kept across unlist/relist (§4.5). Never public |
 | **User** | The single built-in owner | Created on first use, well-known row. Not derived from Access headers |
 
 ---
@@ -112,7 +113,7 @@ each move implies, not the legality of the transition. Both the inventory list
 
 | From | Offered moves | Also offered |
 |---|---|---|
-| `draft` | List it (needs ≥1 selling place, prompts for price), Archive | Delete, if it was never listed |
+| `draft` | List it (needs ≥1 selling place — and, when Whatnot is one of them, length, width, height and a weight; prompts for price), Archive | Delete, if it was never listed |
 | `listed` | Mark sold (needs price, date, place), Unlist → draft, Archive | — |
 | `sold` | none — "Sold items stay put. Open it to fix the sale." | — |
 | `archived` | Restore to draft | Delete |
@@ -160,6 +161,34 @@ still showing.
 
 ---
 
+### 4.5 Listing on Whatnot
+
+Ticking the builtin **Whatnot** selling place is what sends an item there. When
+such an item moves to `listed`, the API pushes it to Whatnot as part of the same
+request:
+
+1. **Create the product** — title is the numbered title ("5. little wooden
+   duck"), plus the description, every photo (as a link valid for 24 hours that
+   Whatnot downloads from, cover first), the item's dimensions and weight as the
+   package size, and the "Vintage Decor" category.
+2. **Read its variant** — the unit that carries price and stock.
+3. **Set the price** to the listing price, and **the stock to 1**.
+
+The product is left as a **draft on Whatnot**: publishing it, or adding it to a
+show, is done on Whatnot.
+
+| Situation | What happens |
+|---|---|
+| Whatnot is down or refuses a step | **The item is listed anyway.** The Whatnot record is marked `failed` with the reason; the item page shows it with **Retry push** |
+| Retry after a failure | Resumes at the step that failed. A product that was already created is never created again |
+| Unlist, then list again | The existing Whatnot product is reused; nothing new is created |
+| Whatnot ticked after the item was already listed | Nothing is pushed automatically; the item page offers **Push to Whatnot** |
+| Size or weight missing | The PWA refuses to list while Whatnot is ticked. If that is bypassed, the API lists the item and records a failed push naming what is missing, without calling Whatnot |
+| Whatnot not configured (no token) | Nothing is pushed and no record is made; a manual push answers 503 |
+
+**Only the first listing is sent.** Selling the item elsewhere, unlisting,
+archiving, or editing its name, price or photos does not touch Whatnot (§11).
+
 ## 5. Owner workflows
 
 ### 5.1 Batch intake — `/inventory/new`
@@ -169,8 +198,9 @@ Designed for a pile of items on a table, not one careful record at a time.
 1. Photos first: **Take photo** (rear camera) or **Library**. Each picture is
    converted and resized in the browser *before* it is staged, so a photo that
    cannot be used fails while the item is still on screen (§6).
-2. Fill the fields: name (required), paid, list price, purchased date, Whatnot
-   number, dimensions + unit, extra measurements, weight, notes.
+2. Fill the fields: name (required), paid, list price, purchased date,
+   dimensions + unit, extra measurements, weight, notes. The item's number is
+   not a field: it is assigned on save.
 3. Tick selling places and labels; either list can be extended inline, and a
    newly created one is auto-ticked.
 4. **Save & add another**: the item is created as a `draft`, staged photos
@@ -189,9 +219,9 @@ the banner explains which file failed and why (HEIC gets its own message).
   for `listed`), **Sold**, **Archived**. Draft and Active are open by default;
   the finished groups start collapsed so old stock does not bury today's work.
 - Within a group: newest first.
-- Each row shows the cover thumbnail, the name, and whichever of these apply:
-  time listed, "sold in *n*d", `WN <number>`, sale price.
-- Filters across the top: name search, selling place, label, Whatnot number,
+- Each row shows the cover thumbnail, the numbered title ("5. little wooden
+  duck"), and whichever of these apply: time listed, "sold in *n*d", sale price.
+- Filters across the top: name search, selling place, label, item number,
   status.
 - **Tap** a row opens the item. **Long press** (500 ms) or right-click opens an
   action sheet with the moves that status allows — listing from here still goes
@@ -200,23 +230,27 @@ the banner explains which file failed and why (HEIC gets its own message).
 
 ### 5.3 The item page — `/inventory/item/:id`
 
-- Header: name, status pill, and a subtitle that adapts — "Listed 12d ago",
-  "Sold 2026-03-04 · 21d to sell", or the Whatnot number.
+- Header: numbered title, status pill, and a subtitle that adapts — "Listed
+  12d ago" or "Sold 2026-03-04 · 21d to sell"; a draft or archived item has
+  none.
 - Photos strip, cover marked. Photos can be **added while the item is a draft**;
   once listed, the pictures are part of the live listing and the add button is
   gone. A single photo can be **deleted while the item is a draft** — the x on
   each thumbnail opens a confirmation dialog, and confirming removes that one
   photo permanently (§6). There is still no reorder (§11).
 - Details are **read-only until the owner opens the form** with *Edit details*,
-  so a phone in a pocket cannot quietly rewrite an item. Whatnot number,
-  selling places, labels and notes stay editable outside that form, because
-  they change constantly while an item is out.
+  so a phone in a pocket cannot quietly rewrite an item. Selling places,
+  labels and notes stay editable outside that form, because they change
+  constantly while an item is out.
+- A **Whatnot card** appears once an item has a Whatnot record, or is listed
+  with Whatnot ticked: the push status ("Draft on Whatnot", "Push failed" with
+  the reason, "Not sent"), a link to the product in the Whatnot dashboard, and
+  **Retry push** / **Push to Whatnot** while the item is listed and not synced.
 - Bottom action bar carries the one obvious move for the current status:
   **List it** / **Mark sold** / **Restore to draft**, with the secondary moves
   (unlist, archive, delete) below it.
 - **Sold and archived items are records, not forms**: nothing on them is
-  editable, and a sold item shows a read-only Sale card (price, date, place,
-  Whatnot number).
+  editable, and a sold item shows a read-only Sale card (price, date, place).
 
 ### 5.4 The two dialogs
 
@@ -227,10 +261,9 @@ the banner explains which file failed and why (HEIC gets its own message).
 
 ### 5.5 Clearing a field
 
-`notes` and `whatnot_number` are the only **clearable** fields: the PWA sends an
-empty string to mean "clear it", which stores NULL rather than `""`. This
-matters for `whatnot_number`, which is unique when present — two `""` rows
-would collide. On creation, an empty string means "not given" and is dropped.
+`notes` is the only **clearable** field: the PWA sends an empty string to mean
+"clear it", which stores NULL rather than `""`. On creation, an empty string
+means "not given" and is dropped.
 
 Numbers behave differently: an absent number means "leave it alone", so emptying
 the list-price box does not clear the stored price (§11).
@@ -278,9 +311,9 @@ silently dropping it would look like a missing photo.
 ### What the public may never see
 
 The public item shape is a deliberate allow-list. An unauthenticated response
-carries **id, name, description, category, condition, listing price, dimensions,
+carries **id, number, title, name, description, category, condition, listing price, dimensions,
 labels, image count and a cover URL** — and nothing else. It never carries
-acquisition cost, notes, Whatnot numbers, selling places, sold data, or storage
+acquisition cost, notes, selling places, sold data, or storage
 keys and buckets. Photos of an item that is not listed are private: the photo
 route 404s unless the item is currently listed.
 
@@ -293,11 +326,12 @@ route 404s unless the item is currently listed.
 | Method | Path | Does |
 |---|---|---|
 | `POST` | `/admin/items` | Create an item (defaults to `draft`) |
-| `GET` | `/admin/items` | List live items, newest first; filters `query`, `place_id`, `label_id`, `whatnot_number`, `status` |
+| `GET` | `/admin/items` | List live items, newest first; filters `query`, `place_id`, `label_id`, `number`, `status` |
 | `GET` | `/admin/items/{id}` | One live item |
 | `PATCH` | `/admin/items/{id}` | Partial update, including status moves and sale corrections |
 | `DELETE` | `/admin/items/{id}` | Delete if the rules allow (§4.4) |
 | `POST` | `/admin/items/{id}/sold` | Record a sale: date, price, place |
+| `POST` | `/admin/items/{id}/whatnot/push` | Push a listed, Whatnot-ticked item to Whatnot, or retry a failed push (§4.5). 409 if it is not listed or not offered on Whatnot; 503 if Whatnot is not configured |
 | `GET` | `/admin/items/{id}/images` | Photos with fresh view URLs |
 | `POST` | `/admin/items/{id}/images` | Upload one photo (multipart) |
 | `DELETE` | `/admin/items/{id}/images/{image_id}` | Delete one photo, drafts only (§6) |
@@ -325,7 +359,7 @@ the API contract; the HTTP layer only picks the status code:
 |---|---|---|
 | invalid | 400 | `invalid status "pending"`, `measurement_unit must be inch or cm`, `unknown selling_place_ids`, `a sold item needs sold_place_id` |
 | not found | 404 | `item not found` |
-| conflict | 409 | `sold items are a record of the sale and cannot be deleted`; duplicate Whatnot number; `photos can only be deleted while the item is a draft`; `the item's photos changed; try again` |
+| conflict | 409 | `sold items are a record of the sale and cannot be deleted`; `another item was created at the same moment; try again` (two creates raced for one item number); `photos can only be deleted while the item is a draft`; `the item's photos changed; try again` |
 | too large | 413 | `image exceeds 15 MB` |
 | unavailable | 503 | `object storage is not configured` |
 | anything else | 500 | detail not leaked |
@@ -365,6 +399,8 @@ The product is built to boot in pieces rather than refuse to start:
 | No database (`MAIN_DB_URL` unset, development only) | Server boots, only platform routes are served. No inventory, no catalog |
 | No object storage (`S3_BASE_ENDPOINT` unset) | Everything works except photos: the upload/list image routes are never registered, the admin list still reports `image_count`, the public catalog reports `0` and no covers, and the photo use cases answer 503 rather than dereferencing a nil store |
 | Storage misconfigured | Boot pings (HeadBucket) the upload bucket and **fails fast**, rather than discovering it on the owner's first upload |
+| No Whatnot token (`WHATNOT_API_TOKEN` unset) | Everything works; listings are simply not pushed and no Whatnot record is made |
+| Whatnot unreachable or refusing | Listing still succeeds; the failure is recorded on the item (§4.5) |
 | Broken selling-place seed | Surfaces at deploy time: the builtin places are seeded at boot, fail-fast, not when the intake page first loads |
 
 ### Configuration
@@ -376,6 +412,7 @@ The product is built to boot in pieces rather than refuse to start:
 | `S3_BASE_ENDPOINT`, `S3_UPLOAD_BUCKET` | Object storage. Bucket required when the endpoint is set |
 | `S3_PUBLIC_ENDPOINT` | Rewrites an internal presign host to its public form — exactly once, and only when both endpoints are set |
 | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | Admin guard. Set both or neither |
+| `WHATNOT_API_TOKEN` | Whatnot personal access token (secret). Turns the Whatnot push on. The API base URL and the product category ("Vintage Decor", id `306`) are constants in the code, not settings |
 | `AWS_REGION` | AWS client region |
 | `REDIS_URL` | Declared, not yet used |
 
@@ -411,13 +448,17 @@ Genuine gaps, in rough order of how much they cost the owner:
    other order change, is still impossible — the cover is whichever photo sits
    first in display order.
 4. **Clearing a number is impossible.** Emptying the list-price or paid box
-   leaves the stored value alone; only `notes` and `whatnot_number` have a clear
-   convention.
-5. **No sales portal**, no multi-user support, no customer accounts, no checkout —
+   leaves the stored value alone; only `notes` has a clear convention.
+5. **Whatnot hears about the first listing only.** Once pushed, a product is
+   not updated: an item sold elsewhere keeps a stock of 1 on Whatnot, and an
+   unlisted, archived or edited item is unchanged there until the owner fixes it
+   on Whatnot. The push also runs inside the list request, with no background
+   retry — a failure waits for the owner to press Retry.
+6. **No sales portal**, no multi-user support, no customer accounts, no checkout —
    selling happens on Whatnot, and the site points at it.
-6. **No offline mode.** The PWA is install-only; every screen needs the network.
-7. **No graceful shutdown** in the API yet (marked in code).
-8. Shop-front copy (name, tagline, intro, Whatnot handle) is **hardcoded**, not
+7. **No offline mode.** The PWA is install-only; every screen needs the network.
+8. **No graceful shutdown** in the API yet (marked in code).
+9. Shop-front copy (name, tagline, intro, Whatnot handle) is **hardcoded**, not
    editable by the owner.
 
 ---

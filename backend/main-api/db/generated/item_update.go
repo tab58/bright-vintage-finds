@@ -12,6 +12,7 @@ import (
 	"main-api/db/generated/predicate"
 	"main-api/db/generated/sellingplace"
 	"main-api/db/generated/user"
+	"main-api/db/generated/whatnotproduct"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
@@ -470,26 +471,6 @@ func (_u *ItemUpdate) ClearNotes() *ItemUpdate {
 	return _u
 }
 
-// SetWhatnotNumber sets the "whatnot_number" field.
-func (_u *ItemUpdate) SetWhatnotNumber(v string) *ItemUpdate {
-	_u.mutation.SetWhatnotNumber(v)
-	return _u
-}
-
-// SetNillableWhatnotNumber sets the "whatnot_number" field if the given value is not nil.
-func (_u *ItemUpdate) SetNillableWhatnotNumber(v *string) *ItemUpdate {
-	if v != nil {
-		_u.SetWhatnotNumber(*v)
-	}
-	return _u
-}
-
-// ClearWhatnotNumber clears the value of the "whatnot_number" field.
-func (_u *ItemUpdate) ClearWhatnotNumber() *ItemUpdate {
-	_u.mutation.ClearWhatnotNumber()
-	return _u
-}
-
 // SetSoldPriceCents sets the "sold_price_cents" field.
 func (_u *ItemUpdate) SetSoldPriceCents(v int64) *ItemUpdate {
 	_u.mutation.ResetSoldPriceCents()
@@ -583,6 +564,25 @@ func (_u *ItemUpdate) AddImages(v ...*ItemImage) *ItemUpdate {
 	return _u.AddImageIDs(ids...)
 }
 
+// SetWhatnotProductID sets the "whatnot_product" edge to the WhatnotProduct entity by ID.
+func (_u *ItemUpdate) SetWhatnotProductID(id string) *ItemUpdate {
+	_u.mutation.SetWhatnotProductID(id)
+	return _u
+}
+
+// SetNillableWhatnotProductID sets the "whatnot_product" edge to the WhatnotProduct entity by ID if the given value is not nil.
+func (_u *ItemUpdate) SetNillableWhatnotProductID(id *string) *ItemUpdate {
+	if id != nil {
+		_u = _u.SetWhatnotProductID(*id)
+	}
+	return _u
+}
+
+// SetWhatnotProduct sets the "whatnot_product" edge to the WhatnotProduct entity.
+func (_u *ItemUpdate) SetWhatnotProduct(v *WhatnotProduct) *ItemUpdate {
+	return _u.SetWhatnotProductID(v.ID)
+}
+
 // AddSellingPlaceIDs adds the "selling_places" edge to the SellingPlace entity by IDs.
 func (_u *ItemUpdate) AddSellingPlaceIDs(ids ...string) *ItemUpdate {
 	_u.mutation.AddSellingPlaceIDs(ids...)
@@ -648,6 +648,12 @@ func (_u *ItemUpdate) RemoveImages(v ...*ItemImage) *ItemUpdate {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveImageIDs(ids...)
+}
+
+// ClearWhatnotProduct clears the "whatnot_product" edge to the WhatnotProduct entity.
+func (_u *ItemUpdate) ClearWhatnotProduct() *ItemUpdate {
+	_u.mutation.ClearWhatnotProduct()
+	return _u
 }
 
 // ClearSellingPlaces clears all "selling_places" edges to the SellingPlace entity.
@@ -904,12 +910,6 @@ func (_u *ItemUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.NotesCleared() {
 		_spec.ClearField(item.FieldNotes, field.TypeString)
 	}
-	if value, ok := _u.mutation.WhatnotNumber(); ok {
-		_spec.SetField(item.FieldWhatnotNumber, field.TypeString, value)
-	}
-	if _u.mutation.WhatnotNumberCleared() {
-		_spec.ClearField(item.FieldWhatnotNumber, field.TypeString)
-	}
 	if value, ok := _u.mutation.SoldPriceCents(); ok {
 		_spec.SetField(item.FieldSoldPriceCents, field.TypeInt64, value)
 	}
@@ -992,6 +992,35 @@ func (_u *ItemUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(itemimage.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.WhatnotProductCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   item.WhatnotProductTable,
+			Columns: []string{item.WhatnotProductColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(whatnotproduct.FieldID, field.TypeString),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.WhatnotProductIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   item.WhatnotProductTable,
+			Columns: []string{item.WhatnotProductColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(whatnotproduct.FieldID, field.TypeString),
 			},
 		}
 		for _, k := range nodes {
@@ -1576,26 +1605,6 @@ func (_u *ItemUpdateOne) ClearNotes() *ItemUpdateOne {
 	return _u
 }
 
-// SetWhatnotNumber sets the "whatnot_number" field.
-func (_u *ItemUpdateOne) SetWhatnotNumber(v string) *ItemUpdateOne {
-	_u.mutation.SetWhatnotNumber(v)
-	return _u
-}
-
-// SetNillableWhatnotNumber sets the "whatnot_number" field if the given value is not nil.
-func (_u *ItemUpdateOne) SetNillableWhatnotNumber(v *string) *ItemUpdateOne {
-	if v != nil {
-		_u.SetWhatnotNumber(*v)
-	}
-	return _u
-}
-
-// ClearWhatnotNumber clears the value of the "whatnot_number" field.
-func (_u *ItemUpdateOne) ClearWhatnotNumber() *ItemUpdateOne {
-	_u.mutation.ClearWhatnotNumber()
-	return _u
-}
-
 // SetSoldPriceCents sets the "sold_price_cents" field.
 func (_u *ItemUpdateOne) SetSoldPriceCents(v int64) *ItemUpdateOne {
 	_u.mutation.ResetSoldPriceCents()
@@ -1689,6 +1698,25 @@ func (_u *ItemUpdateOne) AddImages(v ...*ItemImage) *ItemUpdateOne {
 	return _u.AddImageIDs(ids...)
 }
 
+// SetWhatnotProductID sets the "whatnot_product" edge to the WhatnotProduct entity by ID.
+func (_u *ItemUpdateOne) SetWhatnotProductID(id string) *ItemUpdateOne {
+	_u.mutation.SetWhatnotProductID(id)
+	return _u
+}
+
+// SetNillableWhatnotProductID sets the "whatnot_product" edge to the WhatnotProduct entity by ID if the given value is not nil.
+func (_u *ItemUpdateOne) SetNillableWhatnotProductID(id *string) *ItemUpdateOne {
+	if id != nil {
+		_u = _u.SetWhatnotProductID(*id)
+	}
+	return _u
+}
+
+// SetWhatnotProduct sets the "whatnot_product" edge to the WhatnotProduct entity.
+func (_u *ItemUpdateOne) SetWhatnotProduct(v *WhatnotProduct) *ItemUpdateOne {
+	return _u.SetWhatnotProductID(v.ID)
+}
+
 // AddSellingPlaceIDs adds the "selling_places" edge to the SellingPlace entity by IDs.
 func (_u *ItemUpdateOne) AddSellingPlaceIDs(ids ...string) *ItemUpdateOne {
 	_u.mutation.AddSellingPlaceIDs(ids...)
@@ -1754,6 +1782,12 @@ func (_u *ItemUpdateOne) RemoveImages(v ...*ItemImage) *ItemUpdateOne {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveImageIDs(ids...)
+}
+
+// ClearWhatnotProduct clears the "whatnot_product" edge to the WhatnotProduct entity.
+func (_u *ItemUpdateOne) ClearWhatnotProduct() *ItemUpdateOne {
+	_u.mutation.ClearWhatnotProduct()
+	return _u
 }
 
 // ClearSellingPlaces clears all "selling_places" edges to the SellingPlace entity.
@@ -2040,12 +2074,6 @@ func (_u *ItemUpdateOne) sqlSave(ctx context.Context) (_node *Item, err error) {
 	if _u.mutation.NotesCleared() {
 		_spec.ClearField(item.FieldNotes, field.TypeString)
 	}
-	if value, ok := _u.mutation.WhatnotNumber(); ok {
-		_spec.SetField(item.FieldWhatnotNumber, field.TypeString, value)
-	}
-	if _u.mutation.WhatnotNumberCleared() {
-		_spec.ClearField(item.FieldWhatnotNumber, field.TypeString)
-	}
 	if value, ok := _u.mutation.SoldPriceCents(); ok {
 		_spec.SetField(item.FieldSoldPriceCents, field.TypeInt64, value)
 	}
@@ -2128,6 +2156,35 @@ func (_u *ItemUpdateOne) sqlSave(ctx context.Context) (_node *Item, err error) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(itemimage.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.WhatnotProductCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   item.WhatnotProductTable,
+			Columns: []string{item.WhatnotProductColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(whatnotproduct.FieldID, field.TypeString),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.WhatnotProductIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   item.WhatnotProductTable,
+			Columns: []string{item.WhatnotProductColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(whatnotproduct.FieldID, field.TypeString),
 			},
 		}
 		for _, k := range nodes {

@@ -6,6 +6,8 @@ import type { PublicItem } from '@/api/public';
 
 const piece = (over: Partial<PublicItem> = {}): PublicItem => ({
   id: 'itm_1',
+  number: 7,
+  title: '7. Brass lamp',
   name: 'Brass lamp',
   measurement_unit: 'inch',
   labels: [],

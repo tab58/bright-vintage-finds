@@ -14,6 +14,9 @@ import (
 // ItemOutput is an inventory item as returned by the admin API.
 type ItemOutput struct {
 	ID string `json:"id"`
+	// Number counts up from 1 in creation order; Title is "<number>. <name>".
+	Number int    `json:"number"`
+	Title  string `json:"title"`
 
 	Name        string  `json:"name"`
 	Description *string `json:"description,omitempty"`
@@ -33,8 +36,6 @@ type ItemOutput struct {
 	WeightLbs         *int     `json:"weight_lbs,omitempty"`
 	WeightOz          *float64 `json:"weight_oz,omitempty"`
 	Notes             *string  `json:"notes,omitempty"`
-
-	WhatnotNumber *string `json:"whatnot_number,omitempty"`
 
 	SellingPlaces []string `json:"selling_places"` // names
 	Labels        []string `json:"labels"`         // names
@@ -56,8 +57,24 @@ type ItemOutput struct {
 	SoldPlace      *string    `json:"sold_place,omitempty"`
 	SoldPlaceID    *string    `json:"sold_place_id,omitempty"`
 
+	// Whatnot is the item's counterpart on Whatnot; absent for an item that
+	// was never pushed there.
+	Whatnot *WhatnotOutput `json:"whatnot,omitempty"`
+
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// WhatnotOutput is how far an item's push to Whatnot got. Whatnot's raw
+// replies stay in the database: they are for debugging, not for the PWA.
+type WhatnotOutput struct {
+	Status string `json:"status" enum:"pending,synced,failed"`
+	// ProductID and ProductURL are set once the product exists on Whatnot.
+	ProductID  string `json:"product_id,omitempty"`
+	ProductURL string `json:"product_url,omitempty"`
+	// LastError is why the last push stopped, worded for the owner.
+	LastError string     `json:"last_error,omitempty"`
+	SyncedAt  *time.Time `json:"synced_at,omitempty"`
 }
 
 // itemOutput maps an item and its photo facts to the API representation.
@@ -65,6 +82,8 @@ func itemOutput(v app.ItemView) *ItemOutput {
 	it := v.Item
 	out := &ItemOutput{
 		ID:                   it.ID,
+		Number:               it.Number,
+		Title:                it.Title(),
 		Name:                 it.Name,
 		Description:          it.Description,
 		Category:             it.Category,
@@ -81,7 +100,6 @@ func itemOutput(v app.ItemView) *ItemOutput {
 		WeightLbs:            it.WeightLbs,
 		WeightOz:             it.WeightOz,
 		Notes:                it.Notes,
-		WhatnotNumber:        it.WhatnotNumber,
 		SellingPlaces:        it.SellingPlaceNames(),
 		Labels:               it.LabelNames(),
 		SellingPlaceIDs:      it.SellingPlaceIDs(),
@@ -94,6 +112,15 @@ func itemOutput(v app.ItemView) *ItemOutput {
 		SoldAt:               it.SoldAt,
 		CreatedAt:            it.CreatedAt,
 		UpdatedAt:            it.UpdatedAt,
+	}
+	if w := v.Whatnot; w != nil {
+		out.Whatnot = &WhatnotOutput{
+			Status:     string(w.Status),
+			ProductID:  w.ProductID,
+			ProductURL: w.ProductURL,
+			LastError:  w.LastError,
+			SyncedAt:   w.SyncedAt,
+		}
 	}
 	if it.SoldPlace != nil {
 		name, id := it.SoldPlace.Name, it.SoldPlace.ID
@@ -129,7 +156,6 @@ type itemBody struct {
 	WeightLbs            *int       `json:"weight_lbs,omitempty"`
 	WeightOz             *float64   `json:"weight_oz,omitempty"`
 	Notes                *string    `json:"notes,omitempty"`
-	WhatnotNumber        *string    `json:"whatnot_number,omitempty"`
 	SellingPlaceIDs      []string   `json:"selling_place_ids,omitempty"`
 	LabelIDs             []string   `json:"label_ids,omitempty"`
 
@@ -165,7 +191,6 @@ func itemInput(b itemBody) app.ItemInput {
 		WeightLbs:            b.WeightLbs,
 		WeightOz:             b.WeightOz,
 		Notes:                b.Notes,
-		WhatnotNumber:        b.WhatnotNumber,
 		SellingPlaceIDs:      b.SellingPlaceIDs,
 		LabelIDs:             b.LabelIDs,
 		Status:               b.Status,
@@ -193,9 +218,9 @@ type listItemsInput struct {
 	PlaceID string `query:"place_id" required:"false"`
 	// LabelID filters to items tagged with this label.
 	LabelID string `query:"label_id" required:"false"`
-	// WhatnotNumber filters to the item with this Whatnot listing ID.
-	WhatnotNumber string `query:"whatnot_number" required:"false"`
-	Status        string `query:"status" required:"false" enum:"draft,listed,sold,archived"`
+	// Number filters to the item with this number.
+	Number int    `query:"number" required:"false" minimum:"1"`
+	Status string `query:"status" required:"false" enum:"draft,listed,sold,archived"`
 }
 
 type updateItemInput struct {
@@ -235,11 +260,11 @@ func RegisterItemCRUD(api huma.API, a *app.Application) {
 		Summary:     "List inventory items with search filters",
 	}, func(ctx context.Context, in *listItemsInput) (*listItemsOutput, error) {
 		views, err := a.ListItems(ctx, app.ItemFilterInput{
-			Query:         in.Query,
-			PlaceID:       in.PlaceID,
-			LabelID:       in.LabelID,
-			WhatnotNumber: in.WhatnotNumber,
-			Status:        in.Status,
+			Query:   in.Query,
+			PlaceID: in.PlaceID,
+			LabelID: in.LabelID,
+			Number:  in.Number,
+			Status:  in.Status,
 		})
 		if err != nil {
 			return nil, toHTTP(err)
@@ -283,6 +308,19 @@ func RegisterItemCRUD(api huma.API, a *app.Application) {
 			return nil, toHTTP(err)
 		}
 		return nil, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "push-item-to-whatnot",
+		Method:      http.MethodPost,
+		Path:        "/admin/items/{id}/whatnot/push",
+		Summary:     "Push a listed item to Whatnot, or retry a push that failed",
+	}, func(ctx context.Context, in *itemIDInput) (*getItemOutput, error) {
+		v, err := a.PushItemToWhatnot(ctx, in.ID)
+		if err != nil {
+			return nil, toHTTP(err)
+		}
+		return &getItemOutput{Body: itemOutput(v)}, nil
 	})
 
 	huma.Register(api, huma.Operation{

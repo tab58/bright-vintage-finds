@@ -4,7 +4,7 @@
 // They are as faithful as the service tests need and no more: query support
 // covers the filters the application actually issues, not SQL in general. A
 // fake reproduces the rules the real adapter is responsible for — unique
-// whatnot numbers, soft-delete visibility, display ordering — so a service
+// item numbering, soft-delete visibility, display ordering — so a service
 // test exercising those paths means something.
 //
 // Every fake carries an Err field. When set, each method returns it untouched,

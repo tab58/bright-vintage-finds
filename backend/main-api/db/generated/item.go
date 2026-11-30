@@ -7,6 +7,7 @@ import (
 	"main-api/db/generated/item"
 	"main-api/db/generated/sellingplace"
 	"main-api/db/generated/user"
+	"main-api/db/generated/whatnotproduct"
 	"strings"
 	"time"
 
@@ -63,8 +64,8 @@ type Item struct {
 	WeightOz *float64 `json:"weight_oz,omitempty"`
 	// Notes holds the value of the "notes" field.
 	Notes *string `json:"notes,omitempty"`
-	// WhatnotNumber holds the value of the "whatnot_number" field.
-	WhatnotNumber *string `json:"whatnot_number,omitempty"`
+	// Number holds the value of the "number" field.
+	Number int `json:"number,omitempty"`
 	// SoldPriceCents holds the value of the "sold_price_cents" field.
 	SoldPriceCents *int64 `json:"sold_price_cents,omitempty"`
 	// SoldAt holds the value of the "sold_at" field.
@@ -84,6 +85,8 @@ type ItemEdges struct {
 	Owner *User `json:"owner,omitempty"`
 	// Images holds the value of the images edge.
 	Images []*ItemImage `json:"images,omitempty"`
+	// WhatnotProduct holds the value of the whatnot_product edge.
+	WhatnotProduct *WhatnotProduct `json:"whatnot_product,omitempty"`
 	// SellingPlaces holds the value of the selling_places edge.
 	SellingPlaces []*SellingPlace `json:"selling_places,omitempty"`
 	// Labels holds the value of the labels edge.
@@ -92,7 +95,7 @@ type ItemEdges struct {
 	SoldPlace *SellingPlace `json:"sold_place,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [5]bool
+	loadedTypes [6]bool
 }
 
 // OwnerOrErr returns the Owner value or an error if the edge
@@ -115,10 +118,21 @@ func (e ItemEdges) ImagesOrErr() ([]*ItemImage, error) {
 	return nil, &NotLoadedError{edge: "images"}
 }
 
+// WhatnotProductOrErr returns the WhatnotProduct value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e ItemEdges) WhatnotProductOrErr() (*WhatnotProduct, error) {
+	if e.WhatnotProduct != nil {
+		return e.WhatnotProduct, nil
+	} else if e.loadedTypes[2] {
+		return nil, &NotFoundError{label: whatnotproduct.Label}
+	}
+	return nil, &NotLoadedError{edge: "whatnot_product"}
+}
+
 // SellingPlacesOrErr returns the SellingPlaces value or an error if the edge
 // was not loaded in eager-loading.
 func (e ItemEdges) SellingPlacesOrErr() ([]*SellingPlace, error) {
-	if e.loadedTypes[2] {
+	if e.loadedTypes[3] {
 		return e.SellingPlaces, nil
 	}
 	return nil, &NotLoadedError{edge: "selling_places"}
@@ -127,7 +141,7 @@ func (e ItemEdges) SellingPlacesOrErr() ([]*SellingPlace, error) {
 // LabelsOrErr returns the Labels value or an error if the edge
 // was not loaded in eager-loading.
 func (e ItemEdges) LabelsOrErr() ([]*Label, error) {
-	if e.loadedTypes[3] {
+	if e.loadedTypes[4] {
 		return e.Labels, nil
 	}
 	return nil, &NotLoadedError{edge: "labels"}
@@ -138,7 +152,7 @@ func (e ItemEdges) LabelsOrErr() ([]*Label, error) {
 func (e ItemEdges) SoldPlaceOrErr() (*SellingPlace, error) {
 	if e.SoldPlace != nil {
 		return e.SoldPlace, nil
-	} else if e.loadedTypes[4] {
+	} else if e.loadedTypes[5] {
 		return nil, &NotFoundError{label: sellingplace.Label}
 	}
 	return nil, &NotLoadedError{edge: "sold_place"}
@@ -151,9 +165,9 @@ func (*Item) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case item.FieldLength, item.FieldWidth, item.FieldHeight, item.FieldWeightOz:
 			values[i] = new(sql.NullFloat64)
-		case item.FieldVersion, item.FieldAcquisitionCostCents, item.FieldListingPriceCents, item.FieldWeightLbs, item.FieldSoldPriceCents:
+		case item.FieldVersion, item.FieldAcquisitionCostCents, item.FieldListingPriceCents, item.FieldWeightLbs, item.FieldNumber, item.FieldSoldPriceCents:
 			values[i] = new(sql.NullInt64)
-		case item.FieldID, item.FieldName, item.FieldDescription, item.FieldCategory, item.FieldCondition, item.FieldStatus, item.FieldMeasurementUnit, item.FieldExtraMeasurements, item.FieldNotes, item.FieldWhatnotNumber, item.FieldSoldPlaceID:
+		case item.FieldID, item.FieldName, item.FieldDescription, item.FieldCategory, item.FieldCondition, item.FieldStatus, item.FieldMeasurementUnit, item.FieldExtraMeasurements, item.FieldNotes, item.FieldSoldPlaceID:
 			values[i] = new(sql.NullString)
 		case item.FieldCreatedAt, item.FieldUpdatedAt, item.FieldDeletedAt, item.FieldListedAt, item.FieldFirstListedAt, item.FieldPurchasedAt, item.FieldSoldAt:
 			values[i] = new(sql.NullTime)
@@ -328,12 +342,11 @@ func (_m *Item) assignValues(columns []string, values []any) error {
 				_m.Notes = new(string)
 				*_m.Notes = value.String
 			}
-		case item.FieldWhatnotNumber:
-			if value, ok := values[i].(*sql.NullString); !ok {
-				return fmt.Errorf("unexpected type %T for field whatnot_number", values[i])
+		case item.FieldNumber:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field number", values[i])
 			} else if value.Valid {
-				_m.WhatnotNumber = new(string)
-				*_m.WhatnotNumber = value.String
+				_m.Number = int(value.Int64)
 			}
 		case item.FieldSoldPriceCents:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -384,6 +397,11 @@ func (_m *Item) QueryOwner() *UserQuery {
 // QueryImages queries the "images" edge of the Item entity.
 func (_m *Item) QueryImages() *ItemImageQuery {
 	return NewItemClient(_m.config).QueryImages(_m)
+}
+
+// QueryWhatnotProduct queries the "whatnot_product" edge of the Item entity.
+func (_m *Item) QueryWhatnotProduct() *WhatnotProductQuery {
+	return NewItemClient(_m.config).QueryWhatnotProduct(_m)
 }
 
 // QuerySellingPlaces queries the "selling_places" edge of the Item entity.
@@ -522,10 +540,8 @@ func (_m *Item) String() string {
 		builder.WriteString(*v)
 	}
 	builder.WriteString(", ")
-	if v := _m.WhatnotNumber; v != nil {
-		builder.WriteString("whatnot_number=")
-		builder.WriteString(*v)
-	}
+	builder.WriteString("number=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Number))
 	builder.WriteString(", ")
 	if v := _m.SoldPriceCents; v != nil {
 		builder.WriteString("sold_price_cents=")

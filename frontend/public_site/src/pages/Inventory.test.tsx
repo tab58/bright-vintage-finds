@@ -23,14 +23,15 @@ const draft = makeItem({
 });
 const active = makeItem({
   id: 'itm_active',
+  number: 2,
   name: 'Brass lamp',
   status: 'listed',
   listed_at: '2026-03-01T00:00:00Z',
-  whatnot_number: '214',
   created_at: '2026-03-02T00:00:00Z',
 });
 const sold = makeItem({
   id: 'itm_sold',
+  number: 3,
   name: 'Oak chair',
   status: 'sold',
   first_listed_at: '2026-02-11T00:00:00Z',
@@ -65,18 +66,18 @@ beforeEach(() => {
 describe('grouping', () => {
   it('opens Draft and Active and leaves the finished groups collapsed', async () => {
     draw();
-    expect(await screen.findByText('Pyrex bowl')).toBeInTheDocument();
-    expect(screen.getByText('Brass lamp')).toBeInTheDocument();
+    expect(await screen.findByText('1. Pyrex bowl')).toBeInTheDocument();
+    expect(screen.getByText('2. Brass lamp')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Sold/ })).toBeInTheDocument();
-    expect(screen.queryByText('Oak chair')).not.toBeInTheDocument();
+    expect(screen.queryByText('3. Oak chair')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /Sold/ }));
-    expect(screen.getByText('Oak chair')).toBeInTheDocument();
+    expect(screen.getByText('3. Oak chair')).toBeInTheDocument();
   });
 
   it('hides a group with nothing in it', async () => {
     draw([draft]);
-    await screen.findByText('Pyrex bowl');
+    await screen.findByText('1. Pyrex bowl');
     expect(
       screen.queryByRole('button', { name: /Archived/ }),
     ).not.toBeInTheDocument();
@@ -94,7 +95,7 @@ describe('grouping', () => {
       created_at: '2026-03-09T00:00:00Z',
     });
     draw([older, newer]);
-    await screen.findByText('Older');
+    await screen.findByText('1. Older');
     const names = screen.getAllByRole('link').map((el) => el.textContent);
     expect(names[0]).toContain('Newer');
   });
@@ -104,12 +105,11 @@ describe('grouping', () => {
     expect(await screen.findByText('No items match.')).toBeInTheDocument();
   });
 
-  it('shows the listing age, Whatnot number and sale price on the row', async () => {
+  it('shows the numbered title and sale price on the row', async () => {
     draw();
-    const row = (await screen.findByText('Brass lamp')).closest('a')!;
-    expect(within(row).getByText(/WN 214/)).toBeInTheDocument();
+    expect(await screen.findByText('2. Brass lamp')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Sold/ }));
-    const soldRow = screen.getByText('Oak chair').closest('a')!;
+    const soldRow = screen.getByText('3. Oak chair').closest('a')!;
     expect(
       within(soldRow).getByText(/sold in 21d · \$45\.00/),
     ).toBeInTheDocument();
@@ -119,7 +119,7 @@ describe('grouping', () => {
 describe('filters', () => {
   it('narrows the list server-side by every filter the API takes', async () => {
     draw();
-    await screen.findByText('Pyrex bowl');
+    await screen.findByText('1. Pyrex bowl');
     await userEvent.type(screen.getByPlaceholderText('Search name…'), 'bowl');
     await waitFor(() =>
       expect(vi.mocked(api.listItems).mock.lastCall?.[0]).toMatchObject({
@@ -138,10 +138,12 @@ describe('filters', () => {
       }),
     );
 
-    await userEvent.type(screen.getByPlaceholderText('Whatnot #'), '214');
+    // Letters and leading zeros are dropped: the API takes a whole number
+    // from 1 up.
+    await userEvent.type(screen.getByPlaceholderText('Item #'), '02x14');
     await waitFor(() =>
       expect(vi.mocked(api.listItems).mock.lastCall?.[0]).toMatchObject({
-        whatnot_number: '214',
+        number: '214',
       }),
     );
   });
@@ -169,7 +171,7 @@ describe('zero-photo rows', () => {
       // which is what makeItem already leaves absent.
     });
     draw([bare]);
-    const row = (await screen.findByText('Bare shelf')).closest('a')!;
+    const row = (await screen.findByText('1. Bare shelf')).closest('a')!;
     expect(row.querySelector('img')).toBeNull();
     expect(row.querySelector('svg')).not.toBeNull();
   });
@@ -182,7 +184,7 @@ describe('zero-photo rows', () => {
       cover_image_url: 'https://example.test/cover.jpg',
     });
     draw([shot]);
-    const row = (await screen.findByText('Shot shelf')).closest('a')!;
+    const row = (await screen.findByText('1. Shot shelf')).closest('a')!;
     expect(row.querySelector('img')).toHaveAttribute(
       'src',
       'https://example.test/cover.jpg',
@@ -195,7 +197,7 @@ describe('the action sheet', () => {
     vi.useFakeTimers();
     try {
       draw();
-      const row = await vi.waitFor(() => screen.getByText('Pyrex bowl'));
+      const row = await vi.waitFor(() => screen.getByText('1. Pyrex bowl'));
       fireEvent.pointerDown(row);
       act(() => void vi.advanceTimersByTime(499));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -210,7 +212,7 @@ describe('the action sheet', () => {
     vi.useFakeTimers();
     try {
       draw();
-      const row = await vi.waitFor(() => screen.getByText('Pyrex bowl'));
+      const row = await vi.waitFor(() => screen.getByText('1. Pyrex bowl'));
       fireEvent.pointerDown(row);
       fireEvent.pointerUp(row);
       act(() => void vi.advanceTimersByTime(600));
@@ -222,7 +224,7 @@ describe('the action sheet', () => {
 
   it('offers a deletable draft List it and Delete, but not Archive', async () => {
     draw();
-    const sheet = await openSheet('Pyrex bowl');
+    const sheet = await openSheet('1. Pyrex bowl');
     expect(
       within(sheet).getByRole('button', { name: 'List it' }),
     ).toBeEnabled();
@@ -236,7 +238,7 @@ describe('the action sheet', () => {
 
   it('offers a once-listed draft Archive instead of Delete', async () => {
     draw([makeItem({ ...draft, first_listed_at: '2026-02-01T00:00:00Z' })]);
-    const sheet = await openSheet('Pyrex bowl');
+    const sheet = await openSheet('1. Pyrex bowl');
     expect(
       within(sheet).getByRole('button', { name: 'Archive' }),
     ).toBeInTheDocument();
@@ -247,7 +249,7 @@ describe('the action sheet', () => {
 
   it('offers Unlist and Archive on a live listing', async () => {
     draw();
-    const sheet = await openSheet('Brass lamp');
+    const sheet = await openSheet('2. Brass lamp');
     expect(
       within(sheet).getByRole('button', { name: 'Unlist' }),
     ).toBeInTheDocument();
@@ -259,16 +261,31 @@ describe('the action sheet', () => {
   it('offers nothing on a sold item and says why', async () => {
     draw();
     await userEvent.click(await screen.findByRole('button', { name: /Sold/ }));
-    const sheet = await openSheet('Oak chair');
+    const sheet = await openSheet('3. Oak chair');
     expect(within(sheet).queryAllByRole('button')).toHaveLength(1); // the close X
     expect(
       within(sheet).getByText('Sold items stay put. Open it to fix the sale.'),
     ).toBeInTheDocument();
   });
 
+  it('blocks listing a Whatnot item that has no size or weight yet', async () => {
+    draw([
+      makeItem({ ...draft, selling_places: ['Whatnot'], length: 6, width: 3 }),
+    ]);
+    const sheet = await openSheet('1. Pyrex bowl');
+    expect(
+      within(sheet).getByRole('button', { name: 'List it' }),
+    ).toBeDisabled();
+    expect(
+      within(sheet).getByText(
+        'Whatnot needs height, weight — open the item to add it.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('blocks listing an item with no selling place, with an explanation', async () => {
     draw([makeItem({ ...draft, selling_place_ids: [] })]);
-    const sheet = await openSheet('Pyrex bowl');
+    const sheet = await openSheet('1. Pyrex bowl');
     expect(
       within(sheet).getByRole('button', { name: 'List it' }),
     ).toBeDisabled();
@@ -281,7 +298,7 @@ describe('the action sheet', () => {
 
   it('sends a plain move straight to the API and reloads the list', async () => {
     draw();
-    const sheet = await openSheet('Brass lamp');
+    const sheet = await openSheet('2. Brass lamp');
     await userEvent.click(
       within(sheet).getByRole('button', { name: 'Unlist' }),
     );
@@ -294,7 +311,7 @@ describe('the action sheet', () => {
 
   it('routes listing through the price dialog instead of flipping the status', async () => {
     draw();
-    const sheet = await openSheet('Pyrex bowl');
+    const sheet = await openSheet('1. Pyrex bowl');
     await userEvent.click(
       within(sheet).getByRole('button', { name: 'List it' }),
     );
@@ -313,7 +330,7 @@ describe('the action sheet', () => {
 
   it('deletes from the sheet and reloads', async () => {
     draw();
-    const sheet = await openSheet('Pyrex bowl');
+    const sheet = await openSheet('1. Pyrex bowl');
     await userEvent.click(
       within(sheet).getByRole('button', { name: 'Delete' }),
     );
@@ -326,7 +343,7 @@ describe('the action sheet', () => {
       new Error('409: archive it before deleting'),
     );
     draw();
-    const sheet = await openSheet('Pyrex bowl');
+    const sheet = await openSheet('1. Pyrex bowl');
     await userEvent.click(
       within(sheet).getByRole('button', { name: 'Delete' }),
     );

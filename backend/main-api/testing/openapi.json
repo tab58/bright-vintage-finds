@@ -241,9 +241,6 @@
             "format": "double",
             "type": "number"
           },
-          "whatnot_number": {
-            "type": "string"
-          },
           "width": {
             "format": "double",
             "type": "number"
@@ -369,6 +366,10 @@
           "notes": {
             "type": "string"
           },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
           "purchased_at": {
             "format": "date-time",
             "type": "string"
@@ -408,6 +409,9 @@
           "status": {
             "type": "string"
           },
+          "title": {
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -420,8 +424,8 @@
             "format": "double",
             "type": "number"
           },
-          "whatnot_number": {
-            "type": "string"
+          "whatnot": {
+            "$ref": "#/components/schemas/WhatnotOutput"
           },
           "width": {
             "format": "double",
@@ -430,6 +434,8 @@
         },
         "required": [
           "id",
+          "number",
+          "title",
           "name",
           "status",
           "measurement_unit",
@@ -616,6 +622,13 @@
           "name": {
             "type": "string"
           },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
           "width": {
             "format": "double",
             "type": "number"
@@ -623,6 +636,8 @@
         },
         "required": [
           "id",
+          "number",
+          "title",
           "name",
           "measurement_unit",
           "labels",
@@ -656,6 +671,36 @@
           "name",
           "is_builtin",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "WhatnotOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "last_error": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_url": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "synced",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "synced_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
         ],
         "type": "object"
       }
@@ -702,9 +747,11 @@
           {
             "explode": false,
             "in": "query",
-            "name": "whatnot_number",
+            "name": "number",
             "schema": {
-              "type": "string"
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {
@@ -1104,6 +1151,46 @@
           }
         },
         "summary": "Mark an item as sold"
+      }
+    },
+    "/admin/items/{id}/whatnot/push": {
+      "post": {
+        "operationId": "push-item-to-whatnot",
+        "parameters": [
+          {
+            "description": "Item ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Item ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemOutput"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Push a listed item to Whatnot, or retry a push that failed"
       }
     },
     "/admin/labels": {

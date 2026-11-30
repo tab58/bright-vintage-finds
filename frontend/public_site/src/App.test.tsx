@@ -48,7 +48,7 @@ describe('routes', () => {
 
     await at('/inventory/item/itm_1');
     expect(
-      await screen.findByRole('heading', { name: 'Pyrex bowl' }),
+      await screen.findByRole('heading', { name: '1. Pyrex bowl' }),
     ).toBeInTheDocument();
   });
 });

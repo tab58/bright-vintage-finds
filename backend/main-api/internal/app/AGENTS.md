@@ -13,9 +13,11 @@ Ports and adapters (hexagonal). The rules live here; the HTTP layer in
 | `ports/fakes/` | In-memory port implementations for the use-case tests | stdlib, `domain`, `ports` |
 | `adapters/ent/` | Repository ports over the Ent client; the only place that maps rows to domain types | `db/generated`, `domain`, `ports` |
 | `adapters/s3/` | `ImageStore` over the shared `aws_s3` client | `aws_s3`, `domain`, `ports` |
+| `adapters/whatnot/` | `WhatnotGateway` over `internal/clients/whatnot`; the only place that builds Whatnot's request shapes | `clients/whatnot`, `domain`, `ports` |
 | `app.go` | `Application` (the one root object), `Config`, `New`, and the label/selling-place use cases | stdlib, `domain`, `ports` |
 | `items.go` | Item use cases: `CreateItem`, `GetItem`, `ListItems`, `UpdateItem`, `MarkItemSold`, `DeleteItem` | stdlib, `domain`, `ports` |
 | `catalog.go` | The public catalog projection: `Catalog`, `CatalogFacets`, `CatalogImages` | stdlib, `domain`, `ports` |
+| `whatnot.go` | The Whatnot push: `PushItemToWhatnot` and the push `UpdateItem` runs when an item enters listed | stdlib, `domain`, `ports` |
 | `images.go` | Photo use cases: `ListItemImages`, `UploadItemImage`, `DeleteItemImage` | stdlib, `domain`, `ports` |
 | `views.go` | The read models and wire-shaped inputs (`ItemView`, `CatalogPage`, `ItemInput`, …) | stdlib, `domain` |
 
@@ -33,14 +35,33 @@ here wire `ports/fakes`.
 ## Rules that live here, not in handlers
 
 - **The PATCH tri-state.** `domain.ClearableString` distinguishes *absent*
-  (leave), *empty string* (clear) and *value* (set). Only `notes` and
-  `whatnot_number` are clearable. A cleared column must become NULL, never
-  `""`: `whatnot_number` is unique when present, so two `""` rows collide.
+  (leave), *empty string* (clear) and *value* (set). Only `notes` is
+  clearable. A cleared column must become NULL, never `""`.
+- **Item numbers.** Every item gets `Number` on create: one more than the
+  highest ever handed out, soft-deleted rows included, so a number is never
+  reused and never changes (the Ent field is immutable). The repository
+  assigns it (`ItemRepo.nextNumber`, max+1 backed by a unique index — two
+  racing creates give one of them a 409), not the use case. `domain.Item.Title`
+  is the one place that formats `"5. little wooden duck"`; clients show the
+  `title` the API returns rather than building their own.
 - **Listing timestamps.** `domain.PlanStatusChange` decides them. A first
   listing stamps `listed_at` and `first_listed_at`; a relisting refreshes only
   `listed_at`; re-sending the current status touches neither; going back to
   draft clears `listed_at`. `first_listed_at` is written once and never
   rewritten.
+- **The Whatnot push.** An item entering `listed` (a listing stamp from
+  `PlanStatusChange`, so re-sending `listed` is not one) with the builtin
+  `Whatnot` place among its selling places is pushed: create product → read
+  variant → set price → set stock to 1. The listing is saved after each step
+  that yields an id, so a retry resumes there and a product is never created
+  twice; a synced listing is left alone, which is what makes a relist reuse
+  it. **A step Whatnot refuses is not an error to the caller** — the listing
+  is marked `failed` with the reason and the item stays listed. Only failing
+  to record the outcome is an error. `domain.NewWhatnotDraft` rejects an item
+  without length, width, height, a weight or a list price before Whatnot is
+  called. The whole feature is off unless the gateway and the listing
+  repository are both configured (`whatnotEnabled`). The category is the
+  constant `domain.WhatnotCategoryID` ("Vintage Decor").
 - **Sold needs a place.** From the payload or already stored; sales insight is
   built on that edge.
 - **Deletion.** `domain.CanDelete`: never-listed drafts and archived items

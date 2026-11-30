@@ -7,6 +7,7 @@ package routes
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -55,6 +56,7 @@ func newItem(t *testing.T, gen *generated.Client, ownerID, name string, status i
 	t.Helper()
 	ctx := context.Background()
 	it, err := gen.Item.Create().
+		SetNumber(nextTestNumber()).
 		SetName(name).
 		SetOwnerID(ownerID).
 		SetStatus(status).
@@ -84,7 +86,6 @@ func TestPublicItemsOnlyShowsListed(t *testing.T) {
 		SetListingPriceCents(4500).
 		SetAcquisitionCostCents(1200).
 		SetNotes("haggled at the flea market").
-		SetWhatnotNumber("WN-9").
 		Save(ctx)
 	require.NoError(t, err)
 
@@ -93,6 +94,9 @@ func TestPublicItemsOnlyShowsListed(t *testing.T) {
 	require.Len(t, page.Items, 1, "only the listed, undeleted item is public")
 	require.Equal(t, live.ID, page.Items[0].ID)
 	require.Equal(t, int64(4500), *page.Items[0].ListingPriceCents)
+	// The number is public on purpose: shoppers ask for an item by it.
+	require.Equal(t, live.Number, page.Items[0].Number)
+	require.Equal(t, fmt.Sprintf("%d. brass teapot", live.Number), page.Items[0].Title)
 	require.Empty(t, page.NextCursor, "one page, no cursor")
 	require.Nil(t, page.Items[0].CoverImageURL, "no photos yet")
 	require.Equal(t, 0, page.Items[0].ImageCount)
@@ -103,7 +107,7 @@ func TestPublicItemsOnlyShowsListed(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(api.Get("/public/items").Body.Bytes(), &raw))
 	for _, private := range []string{
-		"acquisition_cost_cents", "purchased_at", "notes", "whatnot_number",
+		"acquisition_cost_cents", "purchased_at", "notes",
 		"selling_places", "selling_place_ids", "sold_price_cents", "sold_at",
 		"sold_place", "status",
 	} {

@@ -11,10 +11,14 @@ import (
 )
 
 // PublicItemOutput is an item as the shop front sees it. It deliberately
-// carries no acquisition cost, notes, Whatnot number, selling places, sold
-// data or storage keys: this response is readable by anyone.
+// carries no acquisition cost, notes, selling places, sold data or storage
+// keys: this response is readable by anyone.
 type PublicItemOutput struct {
-	ID          string  `json:"id"`
+	ID string `json:"id"`
+	// Number is public on purpose: shoppers ask for an item by it. Title is
+	// "<number>. <name>".
+	Number      int     `json:"number"`
+	Title       string  `json:"title"`
 	Name        string  `json:"name"`
 	Description *string `json:"description,omitempty"`
 	Category    *string `json:"category,omitempty"`
@@ -144,6 +148,8 @@ func publicItemOutput(v app.ItemView) *PublicItemOutput {
 	it := v.Item
 	return &PublicItemOutput{
 		ID:                it.ID,
+		Number:            it.Number,
+		Title:             it.Title(),
 		Name:              it.Name,
 		Description:       it.Description,
 		Category:          it.Category,

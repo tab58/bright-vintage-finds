@@ -88,6 +88,7 @@ func TestSecretsNeverReachTheConfigLog(t *testing.T) {
 		ServerPort:         "3000",
 		MainDBURL:          "postgres://postgres:hunter2@db.internal:5432/maindb",
 		RedisURL:           "redis://default:hunter2@redis.internal:6379",
+		WhatnotAPIToken:    "wn_pat_tk_hunter2",
 		S3BaseEndpoint:     "http://floci:4566",
 		CFAccessTeamDomain: "team.cloudflareaccess.com",
 	}
@@ -98,7 +99,7 @@ func TestSecretsNeverReachTheConfigLog(t *testing.T) {
 	}
 	line := string(dumped)
 
-	for _, secret := range []string{"hunter2", cfg.MainDBURL, cfg.RedisURL, "MAIN_DB_URL", "RedisURL"} {
+	for _, secret := range []string{"hunter2", cfg.MainDBURL, cfg.RedisURL, cfg.WhatnotAPIToken, "MAIN_DB_URL", "RedisURL", "WhatnotAPIToken"} {
 		if strings.Contains(line, secret) {
 			t.Errorf("config log line leaks %q: %s", secret, line)
 		}

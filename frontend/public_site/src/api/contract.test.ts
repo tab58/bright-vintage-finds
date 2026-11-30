@@ -56,6 +56,7 @@ const CALLS: [string, string][] = [
   ['/admin/items/{id}', 'patch'],
   ['/admin/items/{id}', 'delete'],
   ['/admin/items/{id}/sold', 'post'],
+  ['/admin/items/{id}/whatnot/push', 'post'],
   ['/admin/items/{id}/images', 'get'],
   ['/admin/items/{id}/images', 'post'],
   ['/admin/items/{id}/images/{image_id}', 'delete'],
@@ -101,7 +102,9 @@ describe('the fields this client reads', () => {
     'sold_at',
     'sold_place',
     'sold_place_id',
-    'whatnot_number',
+    'number',
+    'title',
+    'whatnot',
     'notes',
     'cover_image_url',
   ];
@@ -120,6 +123,8 @@ describe('the fields this client reads', () => {
 
     for (const field of [
       'id',
+      'number',
+      'title',
       'name',
       'description',
       'category',
@@ -138,7 +143,6 @@ describe('the fields this client reads', () => {
       'acquisition_cost_cents',
       'purchased_at',
       'notes',
-      'whatnot_number',
       'selling_places',
       'selling_place_ids',
       'sold_price_cents',
@@ -210,7 +214,6 @@ describe('the fields this client sends', () => {
       'weight_lbs',
       'weight_oz',
       'notes',
-      'whatnot_number',
       'selling_place_ids',
       'label_ids',
       'status',
@@ -235,7 +238,7 @@ describe('the fields this client sends', () => {
       'query',
       'place_id',
       'label_id',
-      'whatnot_number',
+      'number',
       'status',
     ]) {
       expect(names, `GET /admin/items has no ${filter} parameter`).toContain(

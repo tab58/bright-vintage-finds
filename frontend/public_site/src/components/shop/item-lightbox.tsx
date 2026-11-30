@@ -120,7 +120,7 @@ export function ItemLightbox({
           <div className="flex flex-col gap-4 p-6 pr-10">
             <div>
               <DialogTitle className="font-display text-2xl leading-tight font-normal text-parlor-ink">
-                {item.name}
+                {item.title}
               </DialogTitle>
               <p className="mt-2 font-display text-lg text-parlor-wood">
                 {price ?? 'Ask for price'}

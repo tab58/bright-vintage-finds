@@ -64,10 +64,6 @@ describe('rowMeta', () => {
     expect(rowMeta(item)).toEqual(['sold in 21d', '$45.00']);
   });
 
-  it('adds the Whatnot number whenever there is one', () => {
-    expect(rowMeta(makeItem({ whatnot_number: '214' }))).toEqual(['WN 214']);
-  });
-
   it('says nothing about a plain draft', () => {
     expect(rowMeta(makeItem())).toEqual([]);
   });
@@ -102,8 +98,7 @@ describe('itemSubtitle', () => {
     ).toBe('Sold 2026-03-04');
   });
 
-  it('falls back to the Whatnot number, then to saying there is none', () => {
-    expect(itemSubtitle(makeItem({ whatnot_number: '214' }))).toBe('WN 214');
-    expect(itemSubtitle(makeItem())).toBe('No Whatnot number');
+  it('has no subtitle for an item that is neither listed nor sold', () => {
+    expect(itemSubtitle(makeItem())).toBe('');
   });
 });

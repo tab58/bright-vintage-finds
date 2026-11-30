@@ -10,7 +10,12 @@ import {
 } from '@/components/ui/dialog';
 import { ListItDialog } from '@/components/list-it-dialog';
 import { GROUPS, rowMeta, rowsForGroup } from '@/inventory/display';
-import { canDelete, canList, sheetMoves } from '@/inventory/rules';
+import {
+  canDelete,
+  canList,
+  missingForWhatnot,
+  sheetMoves,
+} from '@/inventory/rules';
 import { Input } from '@/components/ui/input';
 import {
   listItems,
@@ -38,7 +43,7 @@ export default function InventoryPage() {
   const [query, setQuery] = useState('');
   const [placeId, setPlaceId] = useState('');
   const [labelId, setLabelId] = useState('');
-  const [whatnot, setWhatnot] = useState('');
+  const [number, setNumber] = useState('');
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Set<ItemStatus>>(
@@ -63,7 +68,7 @@ export default function InventoryPage() {
       query,
       place_id: placeId,
       label_id: labelId,
-      whatnot_number: whatnot,
+      number,
       status,
     })
       .then((rows) => {
@@ -76,7 +81,7 @@ export default function InventoryPage() {
     return () => {
       cancelled = true;
     };
-  }, [query, placeId, labelId, whatnot, status, reloadKey]);
+  }, [query, placeId, labelId, number, status, reloadKey]);
 
   function toggleGroup(value: ItemStatus) {
     const next = new Set(open);
@@ -150,9 +155,16 @@ export default function InventoryPage() {
         </select>
         <Input
           className="w-28"
-          placeholder="Whatnot #"
-          value={whatnot}
-          onChange={(e) => setWhatnot(e.target.value)}
+          placeholder="Item #"
+          inputMode="numeric"
+          value={number}
+          // The API takes a whole number from 1 up and rejects anything else,
+          // so letters, leading zeros and absurd lengths never leave the box.
+          onChange={(e) =>
+            setNumber(
+              e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 9),
+            )
+          }
         />
         <select
           className={selectClass}
@@ -218,7 +230,7 @@ export default function InventoryPage() {
       <ListItDialog
         open={pendingList !== null}
         onOpenChange={(next) => !next && setPendingList(null)}
-        itemName={pendingList?.name ?? ''}
+        itemName={pendingList?.title ?? ''}
         defaultPriceCents={pendingList?.listing_price_cents}
         onConfirm={async (priceCents) => {
           if (!pendingList) return;
@@ -289,7 +301,7 @@ function ItemRow({
           </span>
         )}
         <span className="min-w-0 flex-1 truncate font-semibold">
-          {item.name}
+          {item.title}
         </span>
         <span className="shrink-0 text-[13px] text-muted-foreground">
           {rowMeta(item).join(' · ')}
@@ -313,13 +325,15 @@ function ItemActions({
   if (!item) return null;
   const deletable = canDelete(item);
   const moves = sheetMoves(item);
-  const listable = canList(item.selling_place_ids);
+  const whatnotMissing = missingForWhatnot(item, item.selling_places);
+  const listable =
+    canList(item.selling_place_ids) && whatnotMissing.length === 0;
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-[360px]">
         <DialogHeader>
-          <DialogTitle className="truncate">{item.name}</DialogTitle>
+          <DialogTitle className="truncate">{item.title}</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-2">
           {moves.map((m) => {
@@ -352,7 +366,9 @@ function ItemActions({
           )}
           {moves.some((m) => m.to === 'listed') && !listable && (
             <p className="text-xs text-muted-foreground">
-              Needs a selling place — open the item to pick one.
+              {whatnotMissing.length > 0
+                ? `Whatnot needs ${whatnotMissing.join(', ')} — open the item to add it.`
+                : 'Needs a selling place — open the item to pick one.'}
             </p>
           )}
         </div>

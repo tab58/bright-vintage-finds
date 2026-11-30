@@ -9,6 +9,8 @@ vi.mock('@/api/public');
 
 const piece = (over: Partial<PublicItem> = {}): PublicItem => ({
   id: 'itm_1',
+  number: 7,
+  title: '7. Brass lamp',
   name: 'Brass lamp',
   measurement_unit: 'inch',
   labels: [],
@@ -32,7 +34,7 @@ beforeEach(() => {
 describe('the grid', () => {
   it('asks for a page of 24, newest first, and shows it', async () => {
     render(<Catalog />);
-    expect(await screen.findByText('Brass lamp')).toBeInTheDocument();
+    expect(await screen.findByText('7. Brass lamp')).toBeInTheDocument();
     expect(vi.mocked(publicApi.listPublicItems).mock.calls[0][0]).toMatchObject(
       {
         limit: 24,
@@ -132,14 +134,14 @@ describe('search and filters', () => {
   it('survives a filter request that fails without wiping the page', async () => {
     vi.mocked(publicApi.getPublicFilters).mockRejectedValue(new Error('down'));
     render(<Catalog />);
-    expect(await screen.findByText('Brass lamp')).toBeInTheDocument();
+    expect(await screen.findByText('7. Brass lamp')).toBeInTheDocument();
   });
 });
 
 describe('paging', () => {
   it('offers Show more only while a cursor came back', async () => {
     render(<Catalog />);
-    await screen.findByText('Brass lamp');
+    await screen.findByText('7. Brass lamp');
     expect(
       screen.queryByRole('button', { name: 'Show more' }),
     ).not.toBeInTheDocument();
@@ -149,13 +151,15 @@ describe('paging', () => {
     vi.mocked(publicApi.listPublicItems)
       .mockResolvedValueOnce({ items: [piece()], next_cursor: 'c2' })
       .mockResolvedValueOnce({
-        items: [piece({ id: 'itm_2', name: 'Oak chair' })],
+        items: [
+          piece({ id: 'itm_2', title: '8. Oak chair', name: 'Oak chair' }),
+        ],
       });
     render(<Catalog />);
 
     await user.click(await screen.findByRole('button', { name: 'Show more' }));
-    expect(await screen.findByText('Oak chair')).toBeInTheDocument();
-    expect(screen.getByText('Brass lamp')).toBeInTheDocument();
+    expect(await screen.findByText('8. Oak chair')).toBeInTheDocument();
+    expect(screen.getByText('7. Brass lamp')).toBeInTheDocument();
     expect(
       vi.mocked(publicApi.listPublicItems).mock.lastCall?.[0],
     ).toMatchObject({
