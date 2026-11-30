@@ -11,8 +11,7 @@ const (
 	// FieldSet means the client sent a value to store.
 	FieldSet
 	// FieldClear means the client sent an empty string, the PWA's way of
-	// saying "clear it". The column becomes NULL rather than "" — whatnot_number
-	// is unique when present, so two cleared items would otherwise collide.
+	// saying "clear it". The column becomes NULL rather than "".
 	FieldClear
 )
 
@@ -62,11 +61,9 @@ type NewItem struct {
 	ExtraMeasurements    *string
 	WeightLbs            *int
 	WeightOz             *float64
-	// Notes and WhatnotNumber are already normalized: an empty string means
-	// "not given" on creation, and the caller drops it rather than storing ""
-	// in a column that is unique when present.
+	// Notes is already normalized: an empty string means "not given" on
+	// creation, and the caller drops it rather than storing "".
 	Notes           *string
-	WhatnotNumber   *string
 	SellingPlaceIDs []string
 	LabelIDs        []string
 
@@ -80,8 +77,8 @@ type NewItem struct {
 }
 
 // ItemPatch is a partial update. Name is always written, because the wire
-// payload requires it. Every pointer field is "leave alone" when nil. The two
-// ClearableString fields are the only columns a client can blank out, and a
+// payload requires it. Every pointer field is "leave alone" when nil. The
+// ClearableString field is the only column a client can blank out, and a
 // nil ID slice means "leave the set alone" while a non-nil one replaces it
 // wholesale — the PWA always sends complete lists.
 type ItemPatch struct {
@@ -100,7 +97,6 @@ type ItemPatch struct {
 	WeightLbs            *int
 	WeightOz             *float64
 	Notes                ClearableString
-	WhatnotNumber        ClearableString
 	SellingPlaceIDs      []string
 	LabelIDs             []string
 
@@ -117,11 +113,12 @@ type ItemPatch struct {
 
 // ItemFilter narrows the admin item list. Zero-valued fields do not filter.
 type ItemFilter struct {
-	Query         string
-	PlaceID       string
-	LabelID       string
-	WhatnotNumber string
-	Status        *Status
+	Query   string
+	PlaceID string
+	LabelID string
+	// Number keeps only the item with that number; 0 does not filter.
+	Number int
+	Status *Status
 }
 
 // Page-size bounds for the public catalog.

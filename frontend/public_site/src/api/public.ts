@@ -5,6 +5,10 @@ import { request, unwrap } from './client';
 
 export interface PublicItem {
   id: string;
+  // Counts up from 1 in creation order and never changes.
+  number: number;
+  // "<number>. <name>", formatted by the API; show this, edit `name`.
+  title: string;
   name: string;
   description?: string;
   category?: string;

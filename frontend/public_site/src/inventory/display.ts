@@ -25,7 +25,7 @@ export function rowsForGroup(items: Item[], status: ItemStatus): Item[] {
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
-// Right-hand summary: listing age, Whatnot number, sale price — whichever
+// Right-hand summary: listing age, sale price — whichever
 // apply. Active shows how long it has been out; sold shows how long it took,
 // measured from the *first* listing so a relist cannot flatter the number.
 export function rowMeta(item: Item): string[] {
@@ -36,13 +36,13 @@ export function rowMeta(item: Item): string[] {
   if (item.status === 'sold' && item.first_listed_at && item.sold_at) {
     parts.push(`sold in ${shortDuration(item.first_listed_at, item.sold_at)}`);
   }
-  if (item.whatnot_number) parts.push(`WN ${item.whatnot_number}`);
   if (item.sold_price_cents != null)
     parts.push(`$${centsToInput(item.sold_price_cents)}`);
   return parts;
 }
 
-// The item header's subtitle, adapting to what the status makes interesting.
+// The item header's subtitle, adapting to what the status makes interesting;
+// a draft or archived item has nothing to add.
 export function itemSubtitle(item: Item): string {
   if (item.status === 'listed' && item.listed_at) {
     return `Listed ${shortDuration(item.listed_at)} ago`;
@@ -53,7 +53,5 @@ export function itemSubtitle(item: Item): string {
       : '';
     return `Sold ${item.sold_at.slice(0, 10)}${took}`;
   }
-  return item.whatnot_number
-    ? `WN ${item.whatnot_number}`
-    : 'No Whatnot number';
+  return '';
 }

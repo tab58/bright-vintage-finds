@@ -33,7 +33,7 @@ var (
 		{Name: "weight_lbs", Type: field.TypeInt, Nullable: true},
 		{Name: "weight_oz", Type: field.TypeFloat64, Nullable: true},
 		{Name: "notes", Type: field.TypeString, Nullable: true, Size: 2147483647},
-		{Name: "whatnot_number", Type: field.TypeString, Unique: true, Nullable: true},
+		{Name: "number", Type: field.TypeInt, Unique: true},
 		{Name: "sold_price_cents", Type: field.TypeInt64, Nullable: true},
 		{Name: "sold_at", Type: field.TypeTime, Nullable: true},
 		{Name: "sold_place_id", Type: field.TypeString, Nullable: true},
@@ -135,6 +135,39 @@ var (
 		Columns:    UsersColumns,
 		PrimaryKey: []*schema.Column{UsersColumns[0]},
 	}
+	// WhatnotProductsColumns holds the columns for the "whatnot_products" table.
+	WhatnotProductsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Unique: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "version", Type: field.TypeInt, Default: 1},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "synced", "failed"}, Default: "pending"},
+		{Name: "product_id", Type: field.TypeString, Unique: true, Nullable: true},
+		{Name: "variant_id", Type: field.TypeString, Nullable: true},
+		{Name: "product_url", Type: field.TypeString, Nullable: true},
+		{Name: "category_id", Type: field.TypeString},
+		{Name: "pushed_title", Type: field.TypeString, Nullable: true},
+		{Name: "pushed_price_cents", Type: field.TypeInt64, Nullable: true},
+		{Name: "last_error", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "synced_at", Type: field.TypeTime, Nullable: true},
+		{Name: "product_json", Type: field.TypeJSON, Nullable: true},
+		{Name: "variant_json", Type: field.TypeJSON, Nullable: true},
+		{Name: "item_whatnot_product", Type: field.TypeString, Unique: true},
+	}
+	// WhatnotProductsTable holds the schema information for the "whatnot_products" table.
+	WhatnotProductsTable = &schema.Table{
+		Name:       "whatnot_products",
+		Columns:    WhatnotProductsColumns,
+		PrimaryKey: []*schema.Column{WhatnotProductsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "whatnot_products_items_whatnot_product",
+				Columns:    []*schema.Column{WhatnotProductsColumns[15]},
+				RefColumns: []*schema.Column{ItemsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+	}
 	// ItemSellingPlacesColumns holds the columns for the "item_selling_places" table.
 	ItemSellingPlacesColumns = []*schema.Column{
 		{Name: "item_id", Type: field.TypeString},
@@ -192,6 +225,7 @@ var (
 		LabelsTable,
 		SellingPlacesTable,
 		UsersTable,
+		WhatnotProductsTable,
 		ItemSellingPlacesTable,
 		ItemLabelsTable,
 	}
@@ -201,6 +235,7 @@ func init() {
 	ItemsTable.ForeignKeys[0].RefTable = SellingPlacesTable
 	ItemsTable.ForeignKeys[1].RefTable = UsersTable
 	ItemImagesTable.ForeignKeys[0].RefTable = ItemsTable
+	WhatnotProductsTable.ForeignKeys[0].RefTable = ItemsTable
 	ItemSellingPlacesTable.ForeignKeys[0].RefTable = ItemsTable
 	ItemSellingPlacesTable.ForeignKeys[1].RefTable = SellingPlacesTable
 	ItemLabelsTable.ForeignKeys[0].RefTable = ItemsTable

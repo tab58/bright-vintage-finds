@@ -14,8 +14,9 @@ import (
 
 var _ ports.ItemRepository = (*ItemRepo)(nil)
 
-// whatnotTaken is the collision the unique index on whatnot_number produces.
-const whatnotTaken = "an item with this Whatnot number already exists"
+// numberTaken is the collision the unique index on number produces when two
+// creates read the same highest number.
+const numberTaken = "another item was created at the same moment; try again"
 
 // itemMissing is what every item read reports for a row that is absent or
 // soft deleted.
@@ -30,7 +31,12 @@ type ItemRepo struct {
 func NewItemRepo(client *generated.Client) *ItemRepo { return &ItemRepo{client: client} }
 
 func (r *ItemRepo) Create(ctx context.Context, in domain.NewItem) (domain.Item, error) {
+	number, err := r.nextNumber(ctx)
+	if err != nil {
+		return domain.Item{}, err
+	}
 	create := r.client.Item.Create().
+		SetNumber(number).
 		SetName(in.Name).
 		SetOwnerID(in.OwnerID).
 		SetNillableDescription(in.Description).
@@ -45,8 +51,7 @@ func (r *ItemRepo) Create(ctx context.Context, in domain.NewItem) (domain.Item, 
 		SetNillableExtraMeasurements(in.ExtraMeasurements).
 		SetNillableWeightLbs(in.WeightLbs).
 		SetNillableWeightOz(in.WeightOz).
-		SetNillableNotes(in.Notes).
-		SetNillableWhatnotNumber(in.WhatnotNumber)
+		SetNillableNotes(in.Notes)
 
 	if in.Status != nil {
 		create.SetStatus(item.Status(*in.Status))
@@ -69,7 +74,7 @@ func (r *ItemRepo) Create(ctx context.Context, in domain.NewItem) (domain.Item, 
 
 	row, err := create.Save(ctx)
 	if err != nil {
-		return domain.Item{}, wrap("creating item", err, "", whatnotTaken)
+		return domain.Item{}, wrap("creating item", err, "", numberTaken)
 	}
 	return r.Get(ctx, row.ID)
 }
@@ -99,8 +104,8 @@ func (r *ItemRepo) List(ctx context.Context, f domain.ItemFilter) ([]domain.Item
 	if f.LabelID != "" {
 		q = q.Where(item.HasLabelsWith(label.IDEQ(f.LabelID), label.DeletedAtIsNil()))
 	}
-	if f.WhatnotNumber != "" {
-		q = q.Where(item.WhatnotNumberEQ(f.WhatnotNumber))
+	if f.Number != 0 {
+		q = q.Where(item.NumberEQ(f.Number))
 	}
 	if f.Status != nil {
 		q = q.Where(item.StatusEQ(item.Status(*f.Status)))
@@ -222,19 +227,12 @@ func (r *ItemRepo) Update(ctx context.Context, id string, p domain.ItemPatch) (d
 		SetNillableSoldPriceCents(p.SoldPriceCents).
 		SetNillableSoldAt(p.SoldAt)
 
-	// A cleared column becomes NULL rather than "": whatnot_number is unique
-	// when present, so two cleared items would otherwise collide.
+	// A cleared column becomes NULL rather than "".
 	switch p.Notes.Action {
 	case domain.FieldSet:
 		update.SetNotes(p.Notes.Value)
 	case domain.FieldClear:
 		update.ClearNotes()
-	}
-	switch p.WhatnotNumber.Action {
-	case domain.FieldSet:
-		update.SetWhatnotNumber(p.WhatnotNumber.Value)
-	case domain.FieldClear:
-		update.ClearWhatnotNumber()
 	}
 
 	if p.SoldPlaceID != nil {
@@ -266,7 +264,7 @@ func (r *ItemRepo) Update(ctx context.Context, id string, p domain.ItemPatch) (d
 
 	row, err := update.Save(ctx)
 	if err != nil {
-		return domain.Item{}, wrap("updating item", err, itemMissing, whatnotTaken)
+		return domain.Item{}, wrap("updating item", err, itemMissing, "")
 	}
 	return r.Get(ctx, row.ID)
 }
@@ -289,6 +287,25 @@ func (r *ItemRepo) SoftDelete(ctx context.Context, id string) error {
 	// adapter stamps it rather than taking it from the caller's clock.
 	err := r.client.Item.UpdateOneID(id).SetDeletedAt(time.Now().UTC()).Exec(ctx)
 	return wrap("deleting item", err, itemMissing, "")
+}
+
+// nextNumber is one more than the highest number ever handed out. Soft-deleted
+// rows count, and items are never hard-deleted, so a number is never reused.
+// ponytail: max+1, not a sequence. Two creates racing collide on the unique
+// index and one gets a 409; move to a Postgres sequence if creates ever
+// run concurrently for real.
+func (r *ItemRepo) nextNumber(ctx context.Context) (int, error) {
+	last, err := r.client.Item.Query().
+		Order(generated.Desc(item.FieldNumber)).
+		Select(item.FieldNumber).
+		First(ctx)
+	if generated.IsNotFound(err) {
+		return 1, nil
+	}
+	if err != nil {
+		return 0, domain.Internal("numbering item", err)
+	}
+	return last.Number + 1, nil
 }
 
 // loaded fetches one live item with every edge an output mapping needs.

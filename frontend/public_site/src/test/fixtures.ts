@@ -3,8 +3,9 @@
 import type { Item, ItemImage, Label, SellingPlace } from '@/api/client';
 
 export function makeItem(over: Partial<Item> = {}): Item {
-  return {
+  const item: Omit<Item, 'title'> & { title?: string } = {
     id: 'itm_1',
+    number: 1,
     name: 'Pyrex bowl',
     status: 'draft',
     measurement_unit: 'inch',
@@ -17,6 +18,8 @@ export function makeItem(over: Partial<Item> = {}): Item {
     updated_at: '2026-03-01T10:00:00Z',
     ...over,
   };
+  // The API formats the title; mirror it unless the test supplies its own.
+  return { title: `${item.number}. ${item.name}`, ...item };
 }
 
 export function makePlace(over: Partial<SellingPlace> = {}): SellingPlace {

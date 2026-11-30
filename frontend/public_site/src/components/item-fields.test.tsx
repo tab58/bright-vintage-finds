@@ -26,7 +26,6 @@ describe('fieldsFromItem', () => {
         weight_lbs: 3,
         weight_oz: 4.5,
         notes: 'chip on base',
-        whatnot_number: '214',
       }),
     );
     expect(fields).toEqual({
@@ -42,7 +41,6 @@ describe('fieldsFromItem', () => {
       weightLbs: '3',
       weightOz: '4.5',
       notes: 'chip on base',
-      whatnot: '214',
     });
   });
 
@@ -67,10 +65,9 @@ describe('fieldsToBody', () => {
     expect(body.listing_price_cents).toBe(4550);
   });
 
-  it('always sends notes and whatnot_number, so an emptied box clears the stored value', () => {
+  it('always sends notes and extra_measurements, so an emptied box clears the stored value', () => {
     const body = fieldsToBody({ ...emptyFields, name: 'x' });
     expect(body.notes).toBe('');
-    expect(body.whatnot_number).toBe('');
     expect(body.extra_measurements).toBe('');
   });
 
@@ -111,7 +108,6 @@ describe('fieldsToBody', () => {
       listing_price_cents: 4500,
       length: 12,
       notes: 'chip',
-      whatnot_number: '214',
     });
     const body = fieldsToBody(fieldsFromItem(item));
     expect(body).toMatchObject({
@@ -119,7 +115,6 @@ describe('fieldsToBody', () => {
       listing_price_cents: 4500,
       length: 12,
       notes: 'chip',
-      whatnot_number: '214',
     });
   });
 });
@@ -134,9 +129,9 @@ describe('ItemFieldCards', () => {
         idPrefix="new"
       />,
     );
-    await userEvent.type(screen.getByLabelText(/Whatnot number/), '2');
+    await userEvent.type(screen.getByLabelText(/Extra measurements/), '2');
     expect(onChange).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'Bowl', whatnot: '2' }),
+      expect.objectContaining({ name: 'Bowl', extraMeasurements: '2' }),
     );
   });
 

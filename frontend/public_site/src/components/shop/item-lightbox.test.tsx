@@ -9,6 +9,8 @@ vi.mock('@/api/public');
 
 const piece = (over: Partial<PublicItem> = {}): PublicItem => ({
   id: 'itm_1',
+  number: 7,
+  title: '7. Brass lamp',
   name: 'Brass lamp',
   measurement_unit: 'inch',
   labels: [],
@@ -49,7 +51,7 @@ describe('ItemLightbox', () => {
         onClose={vi.fn()}
       />,
     );
-    expect(await screen.findByText('Brass lamp')).toBeInTheDocument();
+    expect(await screen.findByText('7. Brass lamp')).toBeInTheDocument();
     expect(screen.getByText('Patinated brass, rewired')).toBeInTheDocument();
     expect(screen.getByText('$45')).toBeInTheDocument();
     expect(screen.getByText('12 in')).toBeInTheDocument();

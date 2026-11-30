@@ -12,8 +12,10 @@ import (
 	"main-api/internal/app"
 	entadapter "main-api/internal/app/adapters/ent"
 	s3adapter "main-api/internal/app/adapters/s3"
+	whatnotadapter "main-api/internal/app/adapters/whatnot"
 	"main-api/internal/app/ports"
 	"main-api/internal/cfaccess"
+	"main-api/internal/clients/whatnot"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	aws_s3 "github.com/tab58/bright-vintage-finds/environment/shared/golang/clients/aws_s3"
@@ -56,7 +58,7 @@ func run() error {
 	// application at all, and only the platform routes are served.
 	var application *app.Application
 	if cfg.MainDBURL != "" {
-		application, err = bootstrap(cfg.MainDBURL, store)
+		application, err = bootstrap(cfg, store)
 		if err != nil {
 			return err
 		}
@@ -83,8 +85,8 @@ func run() error {
 // bootstrap opens the inventory database and seeds what the product needs
 // before it can serve a request. Every failure here aborts the boot, so a bad
 // deploy is visible at deploy time rather than on the owner's first tap.
-func bootstrap(dbURL string, store ports.ImageStore) (*app.Application, error) {
-	application, err := inventoryApp(dbURL, store)
+func bootstrap(cfg *config.Config, store ports.ImageStore) (*app.Application, error) {
+	application, err := inventoryApp(cfg, store)
 	if err != nil {
 		return nil, err
 	}
@@ -132,8 +134,18 @@ func imageStore(cfg *config.Config) (ports.ImageStore, error) {
 // inventoryApp opens the inventory database and wires the application over the
 // Ent repositories. This is the composition root: the only place that knows
 // both which adapters exist and which ports they fill.
-func inventoryApp(dbURL string, store ports.ImageStore) (*app.Application, error) {
-	client, err := db_platform.NewClient(db_platform.ClientConfig{ConnectionString: dbURL})
+func inventoryApp(cfg *config.Config, store ports.ImageStore) (*app.Application, error) {
+	// Whatnot (optional): without a token listings are simply not pushed.
+	var gateway ports.WhatnotGateway
+	if cfg.WhatnotAPIToken != "" {
+		wn, err := whatnot.New(whatnot.DefaultBaseURL, cfg.WhatnotAPIToken, nil)
+		if err != nil {
+			return nil, fmt.Errorf("failed to build Whatnot client: %w", err)
+		}
+		gateway = whatnotadapter.New(wn)
+	}
+
+	client, err := db_platform.NewClient(db_platform.ClientConfig{ConnectionString: cfg.MainDBURL})
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
@@ -146,5 +158,8 @@ func inventoryApp(dbURL string, store ports.ImageStore) (*app.Application, error
 		Places: entadapter.NewSellingPlaceRepo(gen),
 		Owner:  entadapter.NewOwnerRepo(gen),
 		Store:  store,
+
+		Whatnot:         gateway,
+		WhatnotListings: entadapter.NewWhatnotListingRepo(gen),
 	}), nil
 }

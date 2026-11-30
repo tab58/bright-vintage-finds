@@ -59,8 +59,8 @@ const (
 	FieldWeightOz = "weight_oz"
 	// FieldNotes holds the string denoting the notes field in the database.
 	FieldNotes = "notes"
-	// FieldWhatnotNumber holds the string denoting the whatnot_number field in the database.
-	FieldWhatnotNumber = "whatnot_number"
+	// FieldNumber holds the string denoting the number field in the database.
+	FieldNumber = "number"
 	// FieldSoldPriceCents holds the string denoting the sold_price_cents field in the database.
 	FieldSoldPriceCents = "sold_price_cents"
 	// FieldSoldAt holds the string denoting the sold_at field in the database.
@@ -71,6 +71,8 @@ const (
 	EdgeOwner = "owner"
 	// EdgeImages holds the string denoting the images edge name in mutations.
 	EdgeImages = "images"
+	// EdgeWhatnotProduct holds the string denoting the whatnot_product edge name in mutations.
+	EdgeWhatnotProduct = "whatnot_product"
 	// EdgeSellingPlaces holds the string denoting the selling_places edge name in mutations.
 	EdgeSellingPlaces = "selling_places"
 	// EdgeLabels holds the string denoting the labels edge name in mutations.
@@ -93,6 +95,13 @@ const (
 	ImagesInverseTable = "item_images"
 	// ImagesColumn is the table column denoting the images relation/edge.
 	ImagesColumn = "item_images"
+	// WhatnotProductTable is the table that holds the whatnot_product relation/edge.
+	WhatnotProductTable = "whatnot_products"
+	// WhatnotProductInverseTable is the table name for the WhatnotProduct entity.
+	// It exists in this package in order to avoid circular dependency with the "whatnotproduct" package.
+	WhatnotProductInverseTable = "whatnot_products"
+	// WhatnotProductColumn is the table column denoting the whatnot_product relation/edge.
+	WhatnotProductColumn = "item_whatnot_product"
 	// SellingPlacesTable is the table that holds the selling_places relation/edge. The primary key declared below.
 	SellingPlacesTable = "item_selling_places"
 	// SellingPlacesInverseTable is the table name for the SellingPlace entity.
@@ -137,7 +146,7 @@ var Columns = []string{
 	FieldWeightLbs,
 	FieldWeightOz,
 	FieldNotes,
-	FieldWhatnotNumber,
+	FieldNumber,
 	FieldSoldPriceCents,
 	FieldSoldAt,
 	FieldSoldPlaceID,
@@ -360,9 +369,9 @@ func ByNotes(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldNotes, opts...).ToFunc()
 }
 
-// ByWhatnotNumber orders the results by the whatnot_number field.
-func ByWhatnotNumber(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldWhatnotNumber, opts...).ToFunc()
+// ByNumber orders the results by the number field.
+func ByNumber(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldNumber, opts...).ToFunc()
 }
 
 // BySoldPriceCents orders the results by the sold_price_cents field.
@@ -398,6 +407,13 @@ func ByImagesCount(opts ...sql.OrderTermOption) OrderOption {
 func ByImages(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 	return func(s *sql.Selector) {
 		sqlgraph.OrderByNeighborTerms(s, newImagesStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
+// ByWhatnotProductField orders the results by whatnot_product field.
+func ByWhatnotProductField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newWhatnotProductStep(), sql.OrderByField(field, opts...))
 	}
 }
 
@@ -447,6 +463,13 @@ func newImagesStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(ImagesInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, ImagesTable, ImagesColumn),
+	)
+}
+func newWhatnotProductStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(WhatnotProductInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, false, WhatnotProductTable, WhatnotProductColumn),
 	)
 }
 func newSellingPlacesStep() *sqlgraph.Step {

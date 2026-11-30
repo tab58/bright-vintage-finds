@@ -4,12 +4,15 @@ import {
   canDelete,
   canDeletePhoto,
   canList,
+  canPushToWhatnot,
+  missingForWhatnot,
   isReadOnly,
   MOVES,
   sheetMoves,
   STATUS_LABEL,
 } from './rules';
 import { makeItem } from '@/test/fixtures';
+import type { Item } from '@/api/client';
 
 describe('isReadOnly', () => {
   it('locks sold and archived items, leaves draft and listed editable', () => {
@@ -126,5 +129,66 @@ describe('sheetMoves', () => {
     expect(
       sheetMoves(makeItem({ status: 'archived' })).map((m) => m.label),
     ).toEqual(['Restore to draft']);
+  });
+});
+
+describe('missingForWhatnot', () => {
+  const sized = { length: 6, width: 3, height: 4, weight_oz: 8 };
+
+  it('asks for nothing when the item is not offered on Whatnot', () => {
+    expect(missingForWhatnot(makeItem(), ['Local store'])).toEqual([]);
+    expect(missingForWhatnot(makeItem(), [])).toEqual([]);
+  });
+
+  it('names each missing measurement, in form order', () => {
+    expect(missingForWhatnot(makeItem(), ['Whatnot'])).toEqual([
+      'length',
+      'width',
+      'height',
+      'weight',
+    ]);
+    expect(
+      missingForWhatnot(makeItem({ ...sized, width: 0 }), ['Whatnot']),
+    ).toEqual(['width']);
+  });
+
+  it('takes pounds or ounces as a weight', () => {
+    expect(missingForWhatnot(makeItem(sized), ['Whatnot'])).toEqual([]);
+    expect(
+      missingForWhatnot(
+        makeItem({ ...sized, weight_oz: undefined, weight_lbs: 2 }),
+        ['Local store', 'Whatnot'],
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('canPushToWhatnot', () => {
+  const listed: Partial<Item> = {
+    status: 'listed',
+    selling_places: ['Whatnot'],
+  };
+
+  it('offers a push for a listed Whatnot item that is not synced', () => {
+    expect(canPushToWhatnot(makeItem(listed))).toBe(true);
+    for (const status of ['pending', 'failed'] as const) {
+      expect(
+        canPushToWhatnot(makeItem({ ...listed, whatnot: { status } })),
+      ).toBe(true);
+    }
+  });
+
+  it('offers none once synced, off Whatnot, or not listed', () => {
+    expect(
+      canPushToWhatnot(makeItem({ ...listed, whatnot: { status: 'synced' } })),
+    ).toBe(false);
+    expect(
+      canPushToWhatnot(
+        makeItem({ ...listed, selling_places: ['Local store'] }),
+      ),
+    ).toBe(false);
+    for (const status of ['draft', 'sold', 'archived'] as const) {
+      expect(canPushToWhatnot(makeItem({ ...listed, status }))).toBe(false);
+    }
   });
 });

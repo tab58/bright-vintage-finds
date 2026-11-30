@@ -24,6 +24,9 @@ vi.mock('@/components/image-upload', async (importOriginal) => ({
 const place = makePlace({ id: 'pl_1', name: 'Whatnot' });
 const other = makePlace({ id: 'pl_2', name: 'Local store' });
 
+// Everything Whatnot needs before an item offered there can be listed.
+const sized = { length: 6, width: 3, height: 4, weight_lbs: 1 };
+
 function draw(over: Partial<Item> = {}, images = [makeImage()]) {
   const item = makeItem({ id: 'itm_1', selling_place_ids: ['pl_1'], ...over });
   vi.mocked(api.getItem).mockResolvedValue(item);
@@ -56,7 +59,7 @@ describe('loading', () => {
   it('shows the item once it arrives', async () => {
     draw();
     expect(
-      await screen.findByRole('heading', { name: 'Pyrex bowl' }),
+      await screen.findByRole('heading', { name: '1. Pyrex bowl' }),
     ).toBeInTheDocument();
   });
 
@@ -111,12 +114,28 @@ describe('a draft', () => {
     expect(list).toBeDisabled();
     expect(screen.getByText('Pick a selling place first')).toBeInTheDocument();
 
+    await userEvent.click(screen.getByRole('button', { name: 'Local store' }));
+    expect(screen.getByRole('button', { name: /List it/ })).toBeEnabled();
+  });
+
+  it('blocks List it for Whatnot until the item has a size and weight', async () => {
+    draw({ selling_place_ids: [], length: 6 });
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Whatnot' }),
+    );
+    expect(screen.getByRole('button', { name: /List it/ })).toBeDisabled();
+    expect(
+      screen.getByText(/Whatnot needs width, height, weight/),
+    ).toBeInTheDocument();
+
+    // Unticking Whatnot is the other way out.
     await userEvent.click(screen.getByRole('button', { name: 'Whatnot' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Local store' }));
     expect(screen.getByRole('button', { name: /List it/ })).toBeEnabled();
   });
 
   it('lists it with the price from the dialog, in one PATCH', async () => {
-    draw({ listing_price_cents: 4500 });
+    draw({ listing_price_cents: 4500, ...sized });
     await userEvent.click(
       await screen.findByRole('button', { name: /List it/ }),
     );
@@ -169,7 +188,7 @@ describe('a draft', () => {
 
   it('accepts photos, converting each one before the upload', async () => {
     draw();
-    await screen.findByRole('heading', { name: 'Pyrex bowl' });
+    await screen.findByRole('heading', { name: '1. Pyrex bowl' });
     const file = new File(['x'], 'bowl.jpg', { type: 'image/jpeg' });
     const input = document.querySelector('input[capture]') as HTMLInputElement;
     await userEvent.upload(input, file);
@@ -184,7 +203,7 @@ describe('a draft', () => {
       new Error('413: image exceeds 15 MB'),
     );
     draw();
-    await screen.findByRole('heading', { name: 'Pyrex bowl' });
+    await screen.findByRole('heading', { name: '1. Pyrex bowl' });
     const input = document.querySelector('input[capture]') as HTMLInputElement;
     await userEvent.upload(
       input,
@@ -288,6 +307,81 @@ describe('a live listing', () => {
   });
 });
 
+describe('the Whatnot card', () => {
+  const onWhatnot: Partial<Item> = {
+    status: 'listed',
+    selling_places: ['Whatnot'],
+  };
+
+  it('is absent for an item that is not offered on Whatnot', async () => {
+    draw({ status: 'listed', selling_places: ['Local store'] });
+    await screen.findByRole('heading', { name: '1. Pyrex bowl' });
+    expect(
+      screen.queryByRole('heading', { name: 'Whatnot' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows a failed push with its reason and retries it', async () => {
+    const item = draw({
+      ...onWhatnot,
+      whatnot: { status: 'failed', last_error: 'setting the price: 422' },
+    });
+    vi.mocked(api.pushItemToWhatnot).mockResolvedValue({
+      ...item,
+      whatnot: {
+        status: 'synced',
+        product_url: 'https://whatnot.example/p/1',
+      },
+    });
+    expect(await screen.findByText('Push failed')).toBeInTheDocument();
+    expect(screen.getByText('setting the price: 422')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry push' }));
+    expect(api.pushItemToWhatnot).toHaveBeenCalledWith('itm_1');
+    expect(await screen.findByText('Draft on Whatnot')).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Open on Whatnot' }),
+    ).toHaveAttribute('href', 'https://whatnot.example/p/1');
+    expect(
+      screen.queryByRole('button', { name: 'Retry push' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('offers a first push when Whatnot was ticked after listing', async () => {
+    draw(onWhatnot);
+    expect(await screen.findByText('Not sent')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Push to Whatnot' }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the record but offers no push once the item is unlisted', async () => {
+    draw({
+      status: 'draft',
+      selling_places: ['Whatnot'],
+      whatnot: { status: 'synced' },
+      ...sized,
+    });
+    expect(await screen.findByText('Draft on Whatnot')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /push/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('reports a push that could not be attempted', async () => {
+    draw(onWhatnot);
+    vi.mocked(api.pushItemToWhatnot).mockRejectedValue(
+      new Error('503: Whatnot is not configured'),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Push to Whatnot' }),
+    );
+    expect(
+      await screen.findByText(/Whatnot is not configured/),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('a record', () => {
   it('locks a sold item and shows the sale read-only', async () => {
     draw({
@@ -295,7 +389,6 @@ describe('a record', () => {
       sold_at: '2026-03-04T00:00:00Z',
       sold_price_cents: 4500,
       sold_place: 'Whatnot',
-      whatnot_number: '214',
     });
     expect(
       await screen.findByText(
@@ -305,14 +398,12 @@ describe('a record', () => {
     const sale = screen.getByText('Sale').closest('div')!;
     expect(within(sale).getByText('$45.00')).toBeInTheDocument();
     expect(within(sale).getByText('2026-03-04')).toBeInTheDocument();
-    expect(within(sale).getByText('214')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /Edit details/ }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /Save changes/ }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Whatnot number')).not.toBeInTheDocument();
   });
 
   it('locks an archived item but offers a restore', async () => {
@@ -381,17 +472,17 @@ describe('editing', () => {
     );
   });
 
-  it('leaves the Whatnot number, places, labels and notes editable outside the form', async () => {
+  it('leaves places, labels and notes editable outside the form', async () => {
     draw({ status: 'listed' });
-    await userEvent.type(await screen.findByLabelText('Whatnot number'), '214');
-    await userEvent.click(screen.getByRole('button', { name: 'Local store' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Local store' }),
+    );
     await userEvent.type(screen.getByLabelText('Notes'), 'chip');
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() =>
       expect(api.updateItem).toHaveBeenCalledWith(
         'itm_1',
         expect.objectContaining({
-          whatnot_number: '214',
           notes: 'chip',
           selling_place_ids: ['pl_1', 'pl_2'],
         }),
@@ -401,7 +492,7 @@ describe('editing', () => {
 
   it('adds a selling place inline and ticks it', async () => {
     draw();
-    await screen.findByRole('heading', { name: 'Pyrex bowl' });
+    await screen.findByRole('heading', { name: '1. Pyrex bowl' });
     await userEvent.type(
       screen.getByPlaceholderText('Add place…'),
       'Flea market{Enter}',
@@ -418,14 +509,10 @@ describe('editing', () => {
 
   it('shows a failed save', async () => {
     draw();
-    await screen.findByRole('heading', { name: 'Pyrex bowl' });
-    vi.mocked(api.updateItem).mockRejectedValue(
-      new Error('409: duplicate whatnot number'),
-    );
+    await screen.findByRole('heading', { name: '1. Pyrex bowl' });
+    vi.mocked(api.updateItem).mockRejectedValue(new Error('409: conflict'));
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(
-      await screen.findByText(/duplicate whatnot number/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/409: conflict/)).toBeInTheDocument();
   });
 });
 
@@ -450,7 +537,7 @@ describe('deleting a photo', () => {
   it('renders no per-photo control at all off-draft, not merely disabled (S-35)', async () => {
     for (const status of ['listed', 'sold', 'archived'] as const) {
       draw({ status }, strip);
-      await screen.findByRole('heading', { name: 'Pyrex bowl' });
+      await screen.findByRole('heading', { name: '1. Pyrex bowl' });
       expect(
         screen.queryByRole('button', { name: /Delete photo/ }),
       ).not.toBeInTheDocument();

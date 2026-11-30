@@ -118,6 +118,7 @@ private domain kept the old name. Using the service name yields a 502.
 | `CF_ACCESS_TEAM_DOMAIN` | `cool-scene-e6df.cloudflareaccess.com` |
 | `CF_ACCESS_AUD` | `9f0a4a04b0bc6cbe6c7735d639b3a1e671c38180d99dc40a533ffeac833ff4e4` |
 | AWS credentials | standard `AWS_*` vars *(secret)* |
+| `WHATNOT_API_TOKEN` | Whatnot personal access token, `wn_pat_tk_...` *(secret; not set yet — the push is off until it is)* |
 
 The service dumps its non-secret config at boot, so `railway logs` shows the
 effective values. Three of these fail the boot outright if wrong — see §8.

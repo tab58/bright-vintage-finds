@@ -11,6 +11,7 @@ import (
 	"main-api/db/generated/label"
 	"main-api/db/generated/sellingplace"
 	"main-api/db/generated/user"
+	"main-api/db/generated/whatnotproduct"
 	"time"
 
 	"entgo.io/ent/dialect"
@@ -327,17 +328,9 @@ func (_c *ItemCreate) SetNillableNotes(v *string) *ItemCreate {
 	return _c
 }
 
-// SetWhatnotNumber sets the "whatnot_number" field.
-func (_c *ItemCreate) SetWhatnotNumber(v string) *ItemCreate {
-	_c.mutation.SetWhatnotNumber(v)
-	return _c
-}
-
-// SetNillableWhatnotNumber sets the "whatnot_number" field if the given value is not nil.
-func (_c *ItemCreate) SetNillableWhatnotNumber(v *string) *ItemCreate {
-	if v != nil {
-		_c.SetWhatnotNumber(*v)
-	}
+// SetNumber sets the "number" field.
+func (_c *ItemCreate) SetNumber(v int) *ItemCreate {
+	_c.mutation.SetNumber(v)
 	return _c
 }
 
@@ -421,6 +414,25 @@ func (_c *ItemCreate) AddImages(v ...*ItemImage) *ItemCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddImageIDs(ids...)
+}
+
+// SetWhatnotProductID sets the "whatnot_product" edge to the WhatnotProduct entity by ID.
+func (_c *ItemCreate) SetWhatnotProductID(id string) *ItemCreate {
+	_c.mutation.SetWhatnotProductID(id)
+	return _c
+}
+
+// SetNillableWhatnotProductID sets the "whatnot_product" edge to the WhatnotProduct entity by ID if the given value is not nil.
+func (_c *ItemCreate) SetNillableWhatnotProductID(id *string) *ItemCreate {
+	if id != nil {
+		_c = _c.SetWhatnotProductID(*id)
+	}
+	return _c
+}
+
+// SetWhatnotProduct sets the "whatnot_product" edge to the WhatnotProduct entity.
+func (_c *ItemCreate) SetWhatnotProduct(v *WhatnotProduct) *ItemCreate {
+	return _c.SetWhatnotProductID(v.ID)
 }
 
 // AddSellingPlaceIDs adds the "selling_places" edge to the SellingPlace entity by IDs.
@@ -554,6 +566,9 @@ func (_c *ItemCreate) check() error {
 			return &ValidationError{Name: "measurement_unit", err: fmt.Errorf(`generated: validator failed for field "Item.measurement_unit": %w`, err)}
 		}
 	}
+	if _, ok := _c.mutation.Number(); !ok {
+		return &ValidationError{Name: "number", err: errors.New(`generated: missing required field "Item.number"`)}
+	}
 	if len(_c.mutation.OwnerIDs()) == 0 {
 		return &ValidationError{Name: "owner", err: errors.New(`generated: missing required edge "Item.owner"`)}
 	}
@@ -681,9 +696,9 @@ func (_c *ItemCreate) createSpec() (*Item, *sqlgraph.CreateSpec) {
 		_spec.SetField(item.FieldNotes, field.TypeString, value)
 		_node.Notes = &value
 	}
-	if value, ok := _c.mutation.WhatnotNumber(); ok {
-		_spec.SetField(item.FieldWhatnotNumber, field.TypeString, value)
-		_node.WhatnotNumber = &value
+	if value, ok := _c.mutation.Number(); ok {
+		_spec.SetField(item.FieldNumber, field.TypeInt, value)
+		_node.Number = value
 	}
 	if value, ok := _c.mutation.SoldPriceCents(); ok {
 		_spec.SetField(item.FieldSoldPriceCents, field.TypeInt64, value)
@@ -719,6 +734,22 @@ func (_c *ItemCreate) createSpec() (*Item, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(itemimage.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.WhatnotProductIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   item.WhatnotProductTable,
+			Columns: []string{item.WhatnotProductColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(whatnotproduct.FieldID, field.TypeString),
 			},
 		}
 		for _, k := range nodes {
@@ -1223,24 +1254,6 @@ func (u *ItemUpsert) ClearNotes() *ItemUpsert {
 	return u
 }
 
-// SetWhatnotNumber sets the "whatnot_number" field.
-func (u *ItemUpsert) SetWhatnotNumber(v string) *ItemUpsert {
-	u.Set(item.FieldWhatnotNumber, v)
-	return u
-}
-
-// UpdateWhatnotNumber sets the "whatnot_number" field to the value that was provided on create.
-func (u *ItemUpsert) UpdateWhatnotNumber() *ItemUpsert {
-	u.SetExcluded(item.FieldWhatnotNumber)
-	return u
-}
-
-// ClearWhatnotNumber clears the value of the "whatnot_number" field.
-func (u *ItemUpsert) ClearWhatnotNumber() *ItemUpsert {
-	u.SetNull(item.FieldWhatnotNumber)
-	return u
-}
-
 // SetSoldPriceCents sets the "sold_price_cents" field.
 func (u *ItemUpsert) SetSoldPriceCents(v int64) *ItemUpsert {
 	u.Set(item.FieldSoldPriceCents, v)
@@ -1320,6 +1333,9 @@ func (u *ItemUpsertOne) UpdateNewValues() *ItemUpsertOne {
 		}
 		if _, exists := u.create.mutation.CreatedAt(); exists {
 			s.SetIgnore(item.FieldCreatedAt)
+		}
+		if _, exists := u.create.mutation.Number(); exists {
+			s.SetIgnore(item.FieldNumber)
 		}
 	}))
 	return u
@@ -1814,27 +1830,6 @@ func (u *ItemUpsertOne) ClearNotes() *ItemUpsertOne {
 	})
 }
 
-// SetWhatnotNumber sets the "whatnot_number" field.
-func (u *ItemUpsertOne) SetWhatnotNumber(v string) *ItemUpsertOne {
-	return u.Update(func(s *ItemUpsert) {
-		s.SetWhatnotNumber(v)
-	})
-}
-
-// UpdateWhatnotNumber sets the "whatnot_number" field to the value that was provided on create.
-func (u *ItemUpsertOne) UpdateWhatnotNumber() *ItemUpsertOne {
-	return u.Update(func(s *ItemUpsert) {
-		s.UpdateWhatnotNumber()
-	})
-}
-
-// ClearWhatnotNumber clears the value of the "whatnot_number" field.
-func (u *ItemUpsertOne) ClearWhatnotNumber() *ItemUpsertOne {
-	return u.Update(func(s *ItemUpsert) {
-		s.ClearWhatnotNumber()
-	})
-}
-
 // SetSoldPriceCents sets the "sold_price_cents" field.
 func (u *ItemUpsertOne) SetSoldPriceCents(v int64) *ItemUpsertOne {
 	return u.Update(func(s *ItemUpsert) {
@@ -2090,6 +2085,9 @@ func (u *ItemUpsertBulk) UpdateNewValues() *ItemUpsertBulk {
 			}
 			if _, exists := b.mutation.CreatedAt(); exists {
 				s.SetIgnore(item.FieldCreatedAt)
+			}
+			if _, exists := b.mutation.Number(); exists {
+				s.SetIgnore(item.FieldNumber)
 			}
 		}
 	}))
@@ -2582,27 +2580,6 @@ func (u *ItemUpsertBulk) UpdateNotes() *ItemUpsertBulk {
 func (u *ItemUpsertBulk) ClearNotes() *ItemUpsertBulk {
 	return u.Update(func(s *ItemUpsert) {
 		s.ClearNotes()
-	})
-}
-
-// SetWhatnotNumber sets the "whatnot_number" field.
-func (u *ItemUpsertBulk) SetWhatnotNumber(v string) *ItemUpsertBulk {
-	return u.Update(func(s *ItemUpsert) {
-		s.SetWhatnotNumber(v)
-	})
-}
-
-// UpdateWhatnotNumber sets the "whatnot_number" field to the value that was provided on create.
-func (u *ItemUpsertBulk) UpdateWhatnotNumber() *ItemUpsertBulk {
-	return u.Update(func(s *ItemUpsert) {
-		s.UpdateWhatnotNumber()
-	})
-}
-
-// ClearWhatnotNumber clears the value of the "whatnot_number" field.
-func (u *ItemUpsertBulk) ClearWhatnotNumber() *ItemUpsertBulk {
-	return u.Update(func(s *ItemUpsert) {
-		s.ClearWhatnotNumber()
 	})
 }
 

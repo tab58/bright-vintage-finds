@@ -150,7 +150,7 @@ export default function IntakePage() {
       // Keep the selling places and labels ticked: a batch usually shares them.
       setFields(emptyFields);
       setPhotos([]);
-      setLastSaved({ id: item.id, name: item.name });
+      setLastSaved({ id: item.id, name: item.title });
       setBatchCount((n) => n + 1);
       setSaving(false);
       window.scrollTo({ top: 0 });

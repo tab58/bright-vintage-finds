@@ -18,13 +18,14 @@ this file does not restate it, it enumerates and tracks it.
 | **integration** | `//go:build integration` in `api/routes/` (through `humatest`) and in `internal/app/adapters/ent/` (the repositories against real Postgres directly), real Postgres from the local Docker stack; object storage is a local stub, not floci | `task up`, then `task run-integration-tests` |
 | **E2E** | Nothing exists. No browser suite and no API-level flow suite. The frontend has its own Vitest unit + component suite (`FE-*`), which stubs this API rather than calling it | — |
 
-## Coverage snapshot (2026-10-04)
+## Coverage snapshot (2026-11-29)
 
-232 test functions across 31 files (231 distinct names —
+276 test functions across 38 files (275 distinct names —
 `TestSellingPlaceCRUD` exists in both the unit and integration suites):
-`internal/app/domain` 27, package `app` 114, `ports/fakes` 23, `adapters/s3` 5,
+`internal/app/domain` 31, package `app` 123, `ports/fakes` 23, `adapters/s3` 5,
 `adapters/ent` 5 (3 unit, 2 integration), `internal/cfaccess` 3, `api` 3,
-`cmd/app` 5, `cmd/app/config` 2, `api/routes` 45 (42 integration, 3 unit).
+`cmd/app` 5, `cmd/app/config` 2, `api/routes` 46 (43 integration, 3 unit),
+`internal/clients/whatnot` 24, `adapters/whatnot` 6.
 
 | Area | Rules | covered | partial | gap | known-bug |
 |---|---|---|---|---|---|
@@ -38,13 +39,15 @@ this file does not restate it, it enumerates and tracks it.
 | `BR-SEC` — access | 9 | 9 | — | — | — |
 | `BR-API` — the published contract | 2 | 2 | — | — | — |
 | `BR-OPS` — boot & degraded modes | 8 | 8 | — | — | — |
-| **Total** | **99** | **98** | **—** | **—** | **1** |
+| `BR-WN` — Whatnot client | 10 | 10 | — | — | — |
+| `BR-WNP` — Whatnot push | 9 | 9 | — | — | — |
+| **Total** | **118** | **117** | **—** | **—** | **1** |
 
 The client's own rules are counted in the frontend registry, not here.
 
 Every test function maps to at least one rule except two kinds of scaffolding:
 the `ports/fakes` suite, which proves the **in-memory fakes reproduce Postgres
-behaviour** (unique Whatnot numbers, soft-delete visibility, cursor paging,
+behaviour** (item numbering, soft-delete visibility, cursor paging,
 display ordering, idempotent seeding) so a green unit test is not a false
 negative — those are cited as *fake fidelity* against the rule they protect —
 and `fakes/fakes_test.go::TestFakeErrorInjection`, which exercises the test
@@ -59,7 +62,7 @@ fixed — that is a product decision, not a testing one.
 - **ID**: `BR-<AREA>-<NNN>`, sequential within an area, never reused. A rule that
   stops being true is struck through with a date, not deleted and not renumbered.
 - **Enforced in**: `domain` · `app` · `routes` · `ent` · `adapters/s3` ·
-  `cfaccess` · `cmd` · `PWA`. More than one means defence in depth, and the
+  `cfaccess` · `clients/whatnot` · `cmd` · `PWA`. More than one means defence in depth, and the
   registry names the authoritative one first.
 - **Status**:
   - `covered` — a test asserts this rule at the level the rule needs.
@@ -86,13 +89,13 @@ fixed — that is a product decision, not a testing one.
 | BR-ITEM-003 | An item with no status given is created as `draft`, with no listing timestamps | app `items.go`, ent schema default | covered | `app/items_test.go::TestCreateStatusRules` [u] |
 | BR-ITEM-004 | Money is stored as USD cents (int64); no float prices anywhere | domain, ent schema | covered | `routes/admin_contract_integration_test.go::TestMoneyIsIntegerCents` [i] — cents survive a create/read round-trip unchanged, and a float price is refused by the schema rather than truncated. Also exercised throughout (`TestMarkSoldRecordsTheSale` [u], `TestSaleCorrections` [i]) |
 | BR-ITEM-005 | `measurement_unit` is `inch` or `cm`; unknown and empty are rejected; absent leaves the stored value | domain `item.go`, app `items.go` | covered | `domain/item_test.go::TestParseMeasurementUnit` [u]; `app/items_test.go::TestMeasurementUnitIsParsedFromTheWire` [u] |
-| BR-ITEM-006 | `notes` and `whatnot_number` are tri-state: absent leaves, `""` clears to NULL, a value sets | domain `item_patch.go`, app `items.go` | covered | `domain/item_patch_test.go::TestClearable` [u]; `app/items_test.go::TestUpdateAppliesTheClearableTriState` [u]; `fakes/fakes_test.go::TestItemRepoUpdateAppliesTheTriState` [u]; `routes/api_integration_test.go::TestClearFieldsWithEmptyString` [i] |
-| BR-ITEM-007 | On create, a blank `notes`/`whatnot_number` is dropped, never stored as `""` | domain `ClearableString.Stored`, app | covered | `domain/item_patch_test.go::TestClearableStored` [u]; `app/items_test.go::TestCreateDropsBlankNotesAndWhatnotNumber` [u] |
-| BR-ITEM-008 | `whatnot_number` is unique when present; any number of NULLs coexist | ent (partial unique index) | covered | `routes/api_integration_test.go::TestWhatnotNumberUniqueWhenSet` [i]; fake fidelity: `fakes/fakes_test.go::TestItemRepoWhatnotNumberIsUnique` [u] |
+| BR-ITEM-006 | `notes` is tri-state: absent leaves, `""` clears to NULL, a value sets | domain `item_patch.go`, app `items.go` | covered | `domain/item_patch_test.go::TestClearable` [u]; `app/items_test.go::TestUpdateAppliesTheClearableTriState` [u]; `fakes/fakes_test.go::TestItemRepoUpdateAppliesTheTriState` [u]; `routes/api_integration_test.go::TestClearFieldsWithEmptyString` [i] |
+| BR-ITEM-007 | On create, a blank `notes` is dropped, never stored as `""` | domain `ClearableString.Stored`, app | covered | `domain/item_patch_test.go::TestClearableStored` [u]; `app/items_test.go::TestCreateDropsBlankNotes` [u] |
+| BR-ITEM-008 | Every item gets a `number` on create — 1, 2, 3… in creation order — that an update never changes and a delete never frees for reuse; responses carry it and `title` = `"<number>. <name>"`. (Replaced the Whatnot-number rule on 2026-11-29.) | ent `item_repo.go` (`nextNumber`, unique index, immutable field), domain `Item.Title`, routes | covered | `app/items_test.go::TestItemsAreNumberedInCreationOrder` [u] (numbering, rename, delete, title, list filter); `routes/api_integration_test.go::TestItemNumbersAreAssignedByTheRepository` [i] (the real adapter against Postgres, plus the unique index as the backstop for a race); `routes/admin_contract_integration_test.go::TestAdminListFiltersThroughTheAPI` [i] (`title` on the wire); fake fidelity: `fakes/fakes_test.go::TestItemRepoNumbersCountUpAndAreNeverReused` [u]. Not proven: two creates actually racing (the 409 path is the index plus `wrap`, asserted only as a constraint error); the backfill in migration `20261130062831` was checked by hand against a seeded Postgres, not by a kept test |
 | BR-ITEM-009 | Unknown `selling_place_ids` / `label_ids` are rejected, naming the offending list | app `items.go` | covered | `app/items_test.go::TestCreateRejectsUnknownEdges` [u] |
 | BR-ITEM-010 | An unparseable status is reported before unknown edge ids | app `items.go` (ordering) | covered | `app/items_test.go::TestCreateRejectsAnUnparseableStatusBeforeCheckingEdges` [u] |
 | BR-ITEM-011 | On update, a nil edge list leaves the set alone; a non-nil one replaces it wholesale | app `items.go` | covered | `app/items_test.go::TestUpdateReplacesEdgeSetsOnlyWhenSent` [u]; `fakes/fakes_test.go::TestItemRepoUpdateReplacesEdgeSetsWholesale` [u] |
-| BR-ITEM-012 | The admin list returns live items newest first, narrowed by name / place / label / Whatnot number / status; an invalid status is rejected | app `items.go`, ent `item_repo.go` | covered | `app/items_test.go::TestListFiltersAndRejectsABadStatus` [u]; `fakes/fakes_test.go::TestItemRepoListIsNewestFirstAndFiltered` [u]; `routes/admin_contract_integration_test.go::TestAdminListFiltersThroughTheAPI` [i] drives every filter through `GET /admin/items` against Postgres, including two filters at once and a 422 for an unparseable status — the adapter's filter transcription is no longer proven only against fakes |
+| BR-ITEM-012 | The admin list returns live items newest first, narrowed by name / place / label / item number / status; an invalid status is rejected | app `items.go`, ent `item_repo.go` | covered | `app/items_test.go::TestListFiltersAndRejectsABadStatus` [u]; `fakes/fakes_test.go::TestItemRepoListIsNewestFirstAndFiltered` [u]; `routes/admin_contract_integration_test.go::TestAdminListFiltersThroughTheAPI` [i] drives every filter through `GET /admin/items` against Postgres, including two filters at once and a 422 for an unparseable status — the adapter's filter transcription is no longer proven only against fakes |
 | BR-ITEM-013 | A soft-deleted item disappears from every read path | ent, app | covered | `fakes/fakes_test.go::TestItemRepoSoftDeleteHidesFromReads` [u]; `routes/api_integration_test.go::TestDeleteOnlyNeverListedDrafts` [i]; `routes/public_catalog_integration_test.go::TestPublicItemsOnlyShowsListed` [i] |
 | BR-ITEM-014 | A response's `first_listed_at` falls back to `listed_at` for pre-column rows; the deletion rules read the raw column instead | domain `item.go` | covered | `domain/item_test.go::TestEffectiveFirstListedAt` [u] |
 | BR-ITEM-015 | An item response carries both names and ids for selling places and labels | domain `item.go`, routes | covered | `domain/item_test.go::TestItemEdgeAccessors` [u]; `routes/api_integration_test.go::TestItemLifecycleWithEdgesAndSearch` [i] |
@@ -177,7 +180,7 @@ though the item itself cannot be deleted.
 | ID | Rule | Enforced in | Status | Proof |
 |---|---|---|---|---|
 | BR-CAT-001 | Only `listed`, non-deleted items are public | app `catalog.go`, ent | covered | `app/catalog_test.go::TestCatalogShowsOnlyListedItems` [u]; `routes/public_catalog_integration_test.go::TestPublicItemsOnlyShowsListed` [i] |
-| BR-CAT-002 | The public item payload carries no acquisition cost, purchase date, notes, Whatnot number, selling places, sold data or status | routes `public_items.go` | covered | `routes/public_catalog_integration_test.go::TestPublicItemsOnlyShowsListed` [i] (asserts on raw JSON keys) |
+| BR-CAT-002 | The public item payload carries no acquisition cost, purchase date, notes, selling places, sold data or status; the item `number` and `title` are public on purpose | routes `public_items.go` | covered | `routes/public_catalog_integration_test.go::TestPublicItemsOnlyShowsListed` [i] (asserts on raw JSON keys) |
 | BR-CAT-003 | Page size defaults to 24 and is capped at 60 | domain `ClampPageSize`, routes schema | covered | `domain/item_patch_test.go::TestClampPageSize` [u] |
 | BR-CAT-004 | Cursor paging walks newest-first with no repeats and no gaps | app `catalog.go`, ent | covered | `app/catalog_test.go::TestCatalogPagesWithACursor` [u]; `fakes/fakes_test.go::TestItemRepoCatalogPagingWalksTheCursor` [u]; `routes/public_catalog_integration_test.go::TestPublicItemsPagination` [i] |
 | BR-CAT-005 | `next_cursor` is present only when another page exists — an exactly-full page has none | app `catalog.go` | covered | `app/catalog_test.go::TestCatalogPageExactlyFullHasNoCursor` [u]; `routes/public_catalog_integration_test.go::TestPublicItemsPagination` [i] |
@@ -233,6 +236,56 @@ though the item itself cannot be deleted.
 | BR-OPS-006 | The builtin place seed runs at boot and fails the process, so a broken seed surfaces at deploy time | cmd `main.go` | covered | `cmd/app/main_test.go::TestSeedFailureAbortsTheBoot` [u] injects a failing places repository and asserts the wrapped boot error; `TestSeedSucceedsOnAFreshDatabase` [u] and `TestBootstrapFailsOnAnUnusableDatabaseURL` [u] cover the other two boot outcomes. `run()` now calls a `bootstrap()` seam so this is reachable |
 | BR-OPS-007 | Domain error kinds map to 400 / 404 / 409 / 413 / 503, and anything else is a 500 with no detail leaked | routes `errors.go`, domain | covered | Kind plumbing is covered (`domain/errors_test.go::TestKindOf`, `TestErrorIsMatchesOnKind` [u]; `app/items_test.go::TestRepositoryFailuresStayInternal` [u]); 400/404/409 are asserted over HTTP across the integration suite, 413/503 by `routes/item_images_integration_test.go::TestUploadOverTheCapIs413` + `TestPhotoRoutesWithoutStorageAre503` [i], and the 500 by `routes/admin_contract_integration_test.go::TestRepositoryFailureIs500WithoutDetail` [i], which closes the pool under a live server and asserts the driver error does not reach the body. **That test found a real leak**: huma attaches the cause to a non-`StatusError`'s `errors[]`, so `toHTTP` now returns a bare 500 and logs the cause (2026-09-16) |
 | BR-OPS-008 | The client-visible error message is written in the domain; the HTTP layer only picks the status code | domain, routes | covered | `domain/errors_test.go::TestErrorMessage` [u]; `domain/item_test.go::TestParseStatus` [u] pins the exact wire strings |
+
+### BR-WN — Whatnot Seller API client
+
+`internal/clients/whatnot` is a standalone outbound client (products, variants,
+inventory, merchandising). Its one caller is the push's gateway adapter
+(`BR-WNP`). There is no integration or E2E level to prove here: Whatnot documents no sandbox, and every rule
+below is about what the client puts on the wire, which a local `httptest`
+server observes completely.
+
+| ID | Rule | Enforced in | Status | Proof |
+|---|---|---|---|---|
+| BR-WN-001 | A client needs a token and an HTTPS base URL (plain HTTP only to loopback), and never follows a redirect, so the token cannot be sent in clear text or to another address; every request carries it as `Authorization: Bearer` | `clients/whatnot` | covered | `internal/clients/whatnot/client_test.go::TestNew` [u], table-driven over the production URL, loopback HTTP, an empty token, plain HTTP to a remote host, unparseable URLs and a base URL with a query or fragment; `TestRequestsCarryTheBearerToken` [u] reads the header off the wire; `TestRedirectsAreNeverFollowed` [u] answers a POST with a 308 and asserts an `*APIError`, zero calls on the redirect target, and an unmodified caller-supplied `http.Client` |
+| BR-WN-002 | Each method uses the documented verb and path under the configured base URL; path ids are escaped, and an empty or dot-segment id is refused before any request | `clients/whatnot` | covered | `client_test.go::TestEndpoints` [u] asserts verb and escaped path for all thirteen methods under a base URL with a path prefix, plus an id containing `/` and `?`; `TestBadIDsAreRefusedBeforeAnyRequest` [u] asserts the server saw zero calls |
+| BR-WN-003 | A non-2xx answer is an `*APIError` carrying the status and a bounded copy of the body, never the token; an undecodable 2xx body is an error, not a zero value | `clients/whatnot` | covered | `client_test.go::TestAPIError` [u] over 401/403/404/409/422/500/503 and an oversized body; `TestUndecodableSuccessBodyIsAnError` [u]; `TestTransportFailureIsWrappedWithoutTheToken` [u] |
+| BR-WN-004 | Lists send `limit` only within 1–50, pass the cursor through, send `reverse=false` only when ascending is asked for, and read a null `next_cursor` as the last page | `clients/whatnot` | covered | `client_test.go::TestListParams` [u] asserts the raw query string per case and zero calls for an out-of-range limit; `resources_test.go::TestListProductsDecodesAPage` [u] covers a cursor and a null one |
+| BR-WN-005 | A product update sends only the fields that were set, and an empty list (clear) is distinct from an unset one (keep) | `clients/whatnot` | covered | `resources_test.go::TestUpdateProductSendsOnlySetFields` [u] compares the exact JSON body, including nil-vs-empty media and an empty description |
+| BR-WN-006 | Inventory writes take 1–10 items, each with a variant id and a 1–255 character idempotency key, checked before any request; a zero quantity is sent, not dropped | `clients/whatnot` | covered | `resources_test.go::TestInventoryItemsAreValidatedBeforeAnyRequest` [u] covers 0 and 11 items, a missing variant id, a missing and a 256-character key, a negative quantity, an out-of-range delta, and the accepted boundary (10 items, 255 characters); `TestSetInventory` [u] asserts `quantity: 0` is on the wire |
+| BR-WN-007 | A 207 inventory answer is returned as per-item results, not an error — the caller reads each item's status | `clients/whatnot` | covered | `resources_test.go::TestSetInventory` [u] (a 207 holding one applied and one `variant_not_found` item returns no error) and `TestAdjustInventory` [u] (`already_applied` counts as success, the clamp warning is surfaced) |
+| BR-WN-008 | A merchandising call sends only the fields that were set; a shows change takes at most 25 ids and sends an empty list as `[]`, so REPLACE-with-nothing removes the product from every show | `clients/whatnot` | covered | `resources_test.go::TestMerchandiseProduct` [u] compares the exact body per case, asserts the caller's struct is untouched, and refuses 26 show ids with zero calls; `TestCreateProduct`, `TestGetMerchandising` and `TestListProductShows` [u] pin the response decoding, nulls included |
+| BR-WN-009 | A variant update takes 1–10 patches, each with an id that appears once, checked before any request; a patch sends only the fields that were set, and an empty SKU or external id is sent as `null`, which is how Whatnot clears them | `clients/whatnot` | covered | `internal/clients/whatnot/variants_test.go::TestVariantPatchesAreValidatedBeforeAnyRequest` [u] covers 0 and 11 patches, a missing id, a repeated id, and the accepted boundary of 10, asserting zero calls on each refusal; `TestUpdateVariantsBody` [u] compares the exact JSON body per case, including `sku: null` and the `allow_partial_updates` flag |
+| BR-WN-010 | A 207 variant answer is returned as the updated variants plus per-variant errors, not an error — with partial updates on, the caller reads `Errors` | `clients/whatnot` | covered | `variants_test.go::TestUpdateVariantsResult` [u] (a 207 holding one updated variant and one `variant_not_found` returns no error; a null `errors` reads as none); `TestListVariants` and `TestGetVariant` [u] pin the variant decoding, price and stock included, and an unpriced variant |
+
+### BR-WNP — pushing a listing to Whatnot
+
+Listing an item with the Whatnot selling place ticked creates its product on
+Whatnot. The rules are use-case rules, so the unit level (fake gateway, fake
+listing repository) is where each is decided; the integration level proves the
+real `whatnot_products` repository and the wire shape through the handlers; the
+gateway adapter is proven against a local stand-in server. **Nothing here has
+run against the live Whatnot API** — there is no sandbox — so what Whatnot
+actually accepts (photo links, the dimension profile, how soon a variant
+exists) is unproven until the first real push.
+
+| ID | Rule | Enforced in | Status | Proof |
+|---|---|---|---|---|
+| BR-WNP-001 | An item entering `listed` with the builtin `Whatnot` place among its selling places is pushed: product created (numbered title, description, external id = item id, the constant "Vintage Decor" category, package size and weight, photos cover-first as 24 h links), variant read, price set to the listing price, stock set to 1 | app `whatnot.go`, domain `whatnot.go` | covered | `app/whatnot_test.go::TestListingAnItemOnWhatnotPushesIt` [u]; `routes/whatnot_integration_test.go::TestListingPushesToWhatnotAndRecordsTheOutcome` [i] |
+| BR-WNP-002 | An item listed without Whatnot ticked, or on a deployment with no Whatnot gateway, is not pushed and gets no listing row | app `whatnot.go` (`pushOnListing`, `whatnotEnabled`) | covered | `app/whatnot_test.go::TestListingWithoutWhatnotTickedPushesNothing` [u]; `::TestListingWithoutWhatnotConfiguredPushesNothing` [u] |
+| BR-WNP-003 | A step Whatnot refuses never fails the listing: the item is listed, the row is `failed` with the reason (trimmed to 1000 characters), and ids from the steps that did succeed are kept | app `whatnot.go`, domain `WhatnotListing.Failed` | covered | `app/whatnot_test.go::TestAWhatnotFailureNeverBlocksTheListing` [u] (each of the four steps); `domain/whatnot_test.go::TestWhatnotListingFailedTrimsTheReason` [u]; `routes/whatnot_integration_test.go` [i] |
+| BR-WNP-004 | A retry resumes at the first step that has not succeeded, so a product is created at most once per item; success clears the error and stamps `synced_at` | app `whatnot.go` (`runWhatnotSteps`) | covered | `app/whatnot_test.go::TestAWhatnotFailureNeverBlocksTheListing` [u] (retry half); `routes/whatnot_integration_test.go` [i] (one draft across fail + retry, error cleared in Postgres) |
+| BR-WNP-005 | A synced listing is left alone: unlist + relist reuses the product, and re-sending `listed` is not a new listing | app `whatnot.go`, domain `PlanStatusChange` (the listing stamp) | covered | `app/whatnot_test.go::TestRelistingReusesTheWhatnotProduct` [u] |
+| BR-WNP-006 | An item without length, width, height, a weight or a list price is not sent: the push fails locally naming what is missing; pounds and ounces add up to one weight in ounces | domain `NewWhatnotDraft` | covered | `domain/whatnot_test.go::TestNewWhatnotDraft` [u]; `::TestNewWhatnotDraftNamesWhatIsMissing` [u]; `app/whatnot_test.go::TestAnItemMissingItsSizeIsListedButNotPushed` [u] |
+| BR-WNP-007 | The manual push needs a live, listed item offered on Whatnot (409 otherwise, 404 for a missing item) and a configured Whatnot (503 otherwise); it is also the first push for an item that had Whatnot ticked after listing | app `PushItemToWhatnot` | covered | `app/whatnot_test.go::TestManualPushRules` [u]; `::TestListingWithoutWhatnotConfiguredPushesNothing` [u]; `routes/whatnot_integration_test.go` [i] (409 for a draft) |
+| BR-WNP-008 | Failing to record a push's outcome is an error to the caller, not a silent loss | app `whatnot.go` | covered | `app/whatnot_test.go::TestFailingToRecordThePushIsAnError` [u] |
+| BR-WNP-009 | The gateway sends Whatnot's shapes: weight in ounces, dimensions in the item's unit (`inch`/`centimeter`), price as a decimal-string USD amount, stock as a one-item set with an idempotency key; an empty product id, an empty variant list, a per-variant error and a non-applied inventory result are each a failure with a readable reason | `adapters/whatnot` | covered | `adapters/whatnot/gateway_test.go` [u], all six functions |
+
+Also here: the token never reaches the config log line — proven by the existing
+`config_test.go::TestSecretsNeverReachTheConfigLog` (`BR-OPS`), which gained a
+field rather than a rule. The category (`domain.WhatnotCategoryID`, "Vintage
+Decor") and the API base URL (`whatnot.DefaultBaseURL`) are constants, not
+configuration.
 
 ### BR-FLOW — rules the PWA owns
 
@@ -314,3 +367,6 @@ it does.
 | 9 | Frontend test suite (2026-09-16) | `BR-FLOW` left this file for `frontend/public_site/testing/REGISTRY.md`; `BR-SEC-008`/`BR-SEC-009` gained their first real proofs there |
 | 8 | `service` merged into `app` | Structural only. Backfilled the untested public surface: `New` defaults, `HasImageStore` on a nil application, labels/places CRUD, measurement-unit parsing, `ListItemImages` without storage |
 | 13 | Single-photo delete on drafts (2026-10-04) | `BR-PHOTO-017…027`, the feature's whole rule set: the draft-only `CanDeletePhoto` gate (distinct from `CanDelete`), the binding resolution order with its pinned 404s and the check-order pins, object-then-row ordering, the atomic hard-delete-plus-renumber under a per-item lock now shared with the upload path (`AppendForItem`), the under-lock stale-snapshot refusal with its single-retry bound, and idempotent retry. `BR-PHOTO-012` widened to the delete's 503, `BR-PHOTO-007`'s proof extended to the renumber, and `BR-CAT-012` added for the zero-photo listed item's public photo route. Domain, fakes, adapter and HTTP levels all added tests; the fake/real lock gap is closed by a SQL-visible unit test plus a real-Postgres block test |
+| 14 | Whatnot Seller API client (2026-11-29) | `BR-WN`, a new area: `internal/clients/whatnot`, a standalone outbound client for products, variants, inventory and merchandising, proven at the unit level against a local `httptest` server. Not wired into the application, so it adds no route, no port and no integration test |
+| 15 | Item numbers replace the Whatnot number (2026-11-29) | `whatnot_number` was a hand-kept tracking number with no counterpart in the Whatnot API; the column, its filter, its tri-state and its uniqueness rule are gone. `BR-ITEM-008` now covers the auto-assigned item `number` and the `title` built from it; `BR-ITEM-006`/`007` shrink to `notes`; `BR-CAT-002` makes the number public |
+| 16 | Whatnot push on listing (2026-11-29) | `BR-WNP-001…009`, a new area: the `whatnot_products` table, the push `UpdateItem` runs when an item enters listed with Whatnot ticked, the manual push/retry route, and the gateway adapter that finally gives `internal/clients/whatnot` a caller. Proven with fakes and a stand-in server only; the live API is still unobserved |

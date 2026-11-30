@@ -20,6 +20,10 @@ x-dev-env-vars: &dev-env-vars
   CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
   CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
 
+  # Whatnot push (off while the token is blank). The token is a secret: pass it
+  # from your shell, never from the checked-in .env.development.
+  WHATNOT_API_TOKEN: ${WHATNOT_API_TOKEN:-}
+
 services:
   main-api:
     container_name: main-api

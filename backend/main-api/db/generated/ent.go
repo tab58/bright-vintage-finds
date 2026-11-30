@@ -11,6 +11,7 @@ import (
 	"main-api/db/generated/label"
 	"main-api/db/generated/sellingplace"
 	"main-api/db/generated/user"
+	"main-api/db/generated/whatnotproduct"
 	"reflect"
 	"sync"
 
@@ -77,11 +78,12 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			item.Table:         item.ValidColumn,
-			itemimage.Table:    itemimage.ValidColumn,
-			label.Table:        label.ValidColumn,
-			sellingplace.Table: sellingplace.ValidColumn,
-			user.Table:         user.ValidColumn,
+			item.Table:           item.ValidColumn,
+			itemimage.Table:      itemimage.ValidColumn,
+			label.Table:          label.ValidColumn,
+			sellingplace.Table:   sellingplace.ValidColumn,
+			user.Table:           user.ValidColumn,
+			whatnotproduct.Table: whatnotproduct.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

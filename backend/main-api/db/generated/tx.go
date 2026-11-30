@@ -22,6 +22,8 @@ type Tx struct {
 	SellingPlace *SellingPlaceClient
 	// User is the client for interacting with the User builders.
 	User *UserClient
+	// WhatnotProduct is the client for interacting with the WhatnotProduct builders.
+	WhatnotProduct *WhatnotProductClient
 
 	// lazily loaded.
 	client     *Client
@@ -158,6 +160,7 @@ func (tx *Tx) init() {
 	tx.Label = NewLabelClient(tx.config)
 	tx.SellingPlace = NewSellingPlaceClient(tx.config)
 	tx.User = NewUserClient(tx.config)
+	tx.WhatnotProduct = NewWhatnotProductClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.

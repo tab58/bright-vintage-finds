@@ -60,7 +60,9 @@ func (s *FakeImageStore) ViewURL(_ context.Context, bucket, key string, ttl time
 	if s.PresignErr != nil {
 		return "", s.PresignErr
 	}
-	if ttl != domain.PresignTTL {
+	// The two lifetimes the application asks for: a page view, and a link
+	// Whatnot downloads a photo from.
+	if ttl != domain.PresignTTL && ttl != domain.WhatnotMediaTTL {
 		return "", domain.Internal("unexpected presign ttl", nil)
 	}
 	return "https://storage.test/" + bucket + "/" + key, nil

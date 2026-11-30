@@ -121,7 +121,7 @@ func seedItem(t *testing.T, gen *generated.Client, name string) string {
 	ctx := context.Background()
 	owner, err := ensureOwner(ctx, gen)
 	require.NoError(t, err)
-	it, err := gen.Item.Create().SetName(name).SetOwnerID(owner).Save(ctx)
+	it, err := gen.Item.Create().SetNumber(nextTestNumber()).SetName(name).SetOwnerID(owner).Save(ctx)
 	require.NoError(t, err)
 	return it.ID
 }

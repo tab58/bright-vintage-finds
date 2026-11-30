@@ -55,10 +55,10 @@ func (a *Application) GetItem(ctx context.Context, id string) (ItemView, error) 
 // ListItems returns live items newest first, narrowed by the given filters.
 func (a *Application) ListItems(ctx context.Context, in ItemFilterInput) ([]ItemView, error) {
 	filter := domain.ItemFilter{
-		Query:         in.Query,
-		PlaceID:       in.PlaceID,
-		LabelID:       in.LabelID,
-		WhatnotNumber: in.WhatnotNumber,
+		Query:   in.Query,
+		PlaceID: in.PlaceID,
+		LabelID: in.LabelID,
+		Number:  in.Number,
 	}
 	if in.Status != "" {
 		status, err := domain.ParseStatus(in.Status)
@@ -114,6 +114,14 @@ func (a *Application) UpdateItem(ctx context.Context, id string, in ItemInput) (
 	if err != nil {
 		return ItemView{}, err
 	}
+	// A listing stamp means the item has just entered listed. Whatnot
+	// refusing the push does not undo that: the outcome is recorded on the
+	// item's Whatnot listing instead.
+	if patch.ListedAt != nil {
+		if err := a.pushOnListing(ctx, item); err != nil {
+			return ItemView{}, err
+		}
+	}
 	return a.view(ctx, item)
 }
 
@@ -150,8 +158,7 @@ func (a *Application) DeleteItem(ctx context.Context, id string) error {
 }
 
 // buildNewItem copies the wire payload into the create shape. An empty string
-// means "not given" on creation: it is dropped rather than stored, so a blank
-// whatnot number never occupies the unique index.
+// means "not given" on creation: it is dropped rather than stored.
 func buildNewItem(ownerID string, in ItemInput) domain.NewItem {
 	newItem := domain.NewItem{
 		OwnerID:              ownerID,
@@ -170,12 +177,11 @@ func buildNewItem(ownerID string, in ItemInput) domain.NewItem {
 		WeightOz:             in.WeightOz,
 	}
 	newItem.Notes, _ = domain.Clearable(in.Notes).Stored()
-	newItem.WhatnotNumber, _ = domain.Clearable(in.WhatnotNumber).Stored()
 	return newItem
 }
 
-// buildItemPatch copies the wire payload into the patch shape, where notes and
-// whatnot number carry the absent/clear/set tri-state.
+// buildItemPatch copies the wire payload into the patch shape, where notes
+// carries the absent/clear/set tri-state.
 func buildItemPatch(in ItemInput) domain.ItemPatch {
 	return domain.ItemPatch{
 		Name:                 in.Name,
@@ -192,7 +198,6 @@ func buildItemPatch(in ItemInput) domain.ItemPatch {
 		WeightLbs:            in.WeightLbs,
 		WeightOz:             in.WeightOz,
 		Notes:                domain.Clearable(in.Notes),
-		WhatnotNumber:        domain.Clearable(in.WhatnotNumber),
 		SoldPriceCents:       in.SoldPriceCents,
 		SoldAt:               in.SoldAt,
 	}
@@ -322,6 +327,17 @@ func (a *Application) view(ctx context.Context, item domain.Item) (ItemView, err
 	}
 
 	v := ItemView{Item: item, ImageCount: len(images)}
+	// ponytail: one more query per item on the admin list, like the photos
+	// above. Batch both if the owner's list ever gets slow.
+	if a.whatnotRows != nil {
+		listing, found, err := a.whatnotRows.GetForItem(ctx, item.ID)
+		if err != nil {
+			return ItemView{}, err
+		}
+		if found {
+			v.Whatnot = &listing
+		}
+	}
 	cover, ok := domain.Cover(images)
 	if !ok || a.store == nil {
 		return v, nil

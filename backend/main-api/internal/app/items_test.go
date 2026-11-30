@@ -27,22 +27,49 @@ func TestCreateAttributesTheItemToTheBuiltinOwner(t *testing.T) {
 	}
 }
 
-func TestCreateDropsBlankNotesAndWhatnotNumber(t *testing.T) {
+func TestCreateDropsBlankNotes(t *testing.T) {
 	ctx := context.Background()
 	h := newHarness(t)
 
-	// A blank whatnot number stored as "" would occupy the unique index and
-	// collide with the next blank one, so creation drops it entirely.
-	first, err := h.app.CreateItem(ctx, ItemInput{Name: "a", Notes: ptr(""), WhatnotNumber: ptr("")})
+	got, err := h.app.CreateItem(ctx, ItemInput{Name: "a", Notes: ptr("")})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if first.Item.Notes != nil || first.Item.WhatnotNumber != nil {
-		t.Errorf("blank fields stored: notes=%v whatnot=%v", first.Item.Notes, first.Item.WhatnotNumber)
+	if got.Item.Notes != nil {
+		t.Errorf("blank notes stored: %v", got.Item.Notes)
+	}
+}
+
+func TestItemsAreNumberedInCreationOrder(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+
+	first, _ := h.app.CreateItem(ctx, ItemInput{Name: "little wooden duck"})
+	second, _ := h.app.CreateItem(ctx, ItemInput{Name: "lamp"})
+	if first.Item.Number != 1 || second.Item.Number != 2 {
+		t.Fatalf("numbers = %d, %d, want 1, 2", first.Item.Number, second.Item.Number)
+	}
+	if got := first.Item.Title(); got != "1. little wooden duck" {
+		t.Errorf("title = %q", got)
 	}
 
-	if _, err := h.app.CreateItem(ctx, ItemInput{Name: "b", WhatnotNumber: ptr("")}); err != nil {
-		t.Fatalf("second blank whatnot number should not collide: %v", err)
+	// Renaming keeps the number; deleting does not free it for the next item.
+	renamed, err := h.app.UpdateItem(ctx, second.Item.ID, ItemInput{Name: "brass lamp"})
+	if err != nil || renamed.Item.Number != 2 {
+		t.Errorf("after rename: number = %d, err = %v, want 2", renamed.Item.Number, err)
+	}
+	if err := h.app.DeleteItem(ctx, second.Item.ID); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	third, _ := h.app.CreateItem(ctx, ItemInput{Name: "vase"})
+	if third.Item.Number != 3 {
+		t.Errorf("number after a delete = %d, want 3", third.Item.Number)
+	}
+
+	// The list filter finds an item by its number.
+	found, err := h.app.ListItems(ctx, ItemFilterInput{Number: 3})
+	if err != nil || len(found) != 1 || found[0].Item.Name != "vase" {
+		t.Errorf("ListItems(Number: 3) = %v, err = %v, want the vase", found, err)
 	}
 }
 
@@ -153,7 +180,7 @@ func TestCreateRejectsAnUnparseableStatusBeforeCheckingEdges(t *testing.T) {
 func TestUpdateAppliesTheClearableTriState(t *testing.T) {
 	ctx := context.Background()
 	h := newHarness(t)
-	created, _ := h.app.CreateItem(ctx, ItemInput{Name: "lamp", Notes: ptr("chipped"), WhatnotNumber: ptr("WN-1")})
+	created, _ := h.app.CreateItem(ctx, ItemInput{Name: "lamp", Notes: ptr("chipped")})
 
 	// Absent: left alone.
 	got, err := h.app.UpdateItem(ctx, created.Item.ID, ItemInput{Name: "lamp"})
@@ -169,18 +196,17 @@ func TestUpdateAppliesTheClearableTriState(t *testing.T) {
 
 	// Empty string: cleared, not stored as "".
 	got, err = h.app.UpdateItem(ctx, created.Item.ID, ItemInput{
-		Name:          "lamp",
-		Notes:         ptr(""),
-		WhatnotNumber: ptr(""),
+		Name:  "lamp",
+		Notes: ptr(""),
 	})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if got.Item.Notes != nil || got.Item.WhatnotNumber != nil {
-		t.Errorf("clear left notes=%v whatnot=%v", got.Item.Notes, got.Item.WhatnotNumber)
+	if got.Item.Notes != nil {
+		t.Errorf("clear left notes=%v", got.Item.Notes)
 	}
-	if h.items.LastPatch.WhatnotNumber.Action != domain.FieldClear {
-		t.Errorf("patch action = %d, want clear", h.items.LastPatch.WhatnotNumber.Action)
+	if h.items.LastPatch.Notes.Action != domain.FieldClear {
+		t.Errorf("patch action = %d, want clear", h.items.LastPatch.Notes.Action)
 	}
 }
 

@@ -20,3 +20,6 @@ type SellingPlace func(*sql.Selector)
 
 // User is the predicate function for user builders.
 type User func(*sql.Selector)
+
+// WhatnotProduct is the predicate function for whatnotproduct builders.
+type WhatnotProduct func(*sql.Selector)

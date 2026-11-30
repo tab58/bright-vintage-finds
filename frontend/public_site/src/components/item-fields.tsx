@@ -22,7 +22,6 @@ export type ItemFields = {
   weightLbs: string;
   weightOz: string;
   notes: string;
-  whatnot: string;
 };
 
 export const emptyFields: ItemFields = {
@@ -38,7 +37,6 @@ export const emptyFields: ItemFields = {
   weightLbs: '',
   weightOz: '',
   notes: '',
-  whatnot: '',
 };
 
 const num = (v?: number) => (v != null ? String(v) : '');
@@ -57,7 +55,6 @@ export function fieldsFromItem(it: Item): ItemFields {
     weightLbs: num(it.weight_lbs),
     weightOz: num(it.weight_oz),
     notes: it.notes ?? '',
-    whatnot: it.whatnot_number ?? '',
   };
 }
 
@@ -82,7 +79,6 @@ export function fieldsToBody(f: ItemFields): ItemBody {
     weight_lbs: f.weightLbs ? parseInt(f.weightLbs, 10) : undefined,
     weight_oz: f.weightOz ? parseFloat(f.weightOz) : undefined,
     notes: f.notes,
-    whatnot_number: f.whatnot,
   };
 }
 
@@ -170,19 +166,6 @@ export function ItemFieldCards({
               value={value.purchasedAt}
               disabled={disabled}
               onChange={(e) => set('purchasedAt', e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor={id('whatnot')}>Whatnot number</Label>
-            <Input
-              id={id('whatnot')}
-              className="h-11"
-              inputMode="numeric"
-              placeholder="e.g. 214"
-              value={value.whatnot}
-              disabled={disabled}
-              onChange={(e) => set('whatnot', e.target.value)}
             />
           </div>
         </CardContent>

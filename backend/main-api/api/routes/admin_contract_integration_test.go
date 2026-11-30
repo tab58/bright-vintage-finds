@@ -9,6 +9,7 @@ package routes
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -31,7 +32,6 @@ func TestAdminListFiltersThroughTheAPI(t *testing.T) {
 		"name":              "jadeite mixing bowl",
 		"selling_place_ids": []string{placeID},
 		"label_ids":         []string{labelID},
-		"whatnot_number":    "214",
 	}).Body.Bytes())
 	lamp := decodeItem(t, api.Post("/admin/items", map[string]any{
 		"name":              "brass lamp",
@@ -62,7 +62,8 @@ func TestAdminListFiltersThroughTheAPI(t *testing.T) {
 	require.Equal(t, []string{"jadeite mixing bowl"}, names(list("?query=jadeite")))
 	require.Equal(t, []string{"jadeite mixing bowl"}, names(list("?place_id="+placeID)))
 	require.Equal(t, []string{"jadeite mixing bowl"}, names(list("?label_id="+labelID)))
-	require.Equal(t, []string{"jadeite mixing bowl"}, names(list("?whatnot_number=214")))
+	require.Equal(t, []string{"jadeite mixing bowl"}, names(list(fmt.Sprintf("?number=%d", bowl.Number))))
+	require.Equal(t, fmt.Sprintf("%d. jadeite mixing bowl", bowl.Number), bowl.Title)
 	require.Equal(t, []string{"brass lamp"}, names(list("?status=listed")))
 	require.Equal(t, []string{"jadeite mixing bowl"}, names(list("?status=draft")))
 	require.Empty(t, list("?place_id="+placeID+"&status=listed"), "filters narrow together")

@@ -51,6 +51,7 @@ func truncateImages(t *testing.T, client *db_platform.Client) {
 func seedItem(t *testing.T, gen *generated.Client, ownerID string) string {
 	t.Helper()
 	row, err := gen.Item.Create().
+		SetNumber(1).
 		SetOwnerID(ownerID).
 		SetName("vase").
 		SetDescription("a vase").

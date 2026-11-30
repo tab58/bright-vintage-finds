@@ -101,6 +101,15 @@ func testDB(t *testing.T) *db_platform.Client {
 // ptr is a small generic pointer helper for test literals.
 func ptr[T any](v T) *T { return &v }
 
+// testItemNumber feeds nextTestNumber, for tests that insert item rows
+// straight through Ent and so have to supply the unique number themselves.
+var testItemNumber int
+
+func nextTestNumber() int {
+	testItemNumber++
+	return testItemNumber
+}
+
 func ptrTime(t time.Time) *time.Time { return &t }
 
 // truncate wipes the inventory tables between tests. Single-user dev DB.
@@ -170,13 +179,13 @@ func TestItemLifecycleWithEdgesAndSearch(t *testing.T) {
 
 	// Create an item wired to the place + label.
 	it, err := gen.Item.Create().
+		SetNumber(nextTestNumber()).
 		SetName("Fenton cobalt vase").
 		SetOwnerID(ownerID).
 		SetNillableAcquisitionCostCents(ptr(int64(2500))).
 		SetNillablePurchasedAt(ptrTime(time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC))).
 		SetLength(8.5).SetMeasurementUnit(item.MeasurementUnitInch).
 		SetWeightLbs(2).SetWeightOz(6.0).
-		SetNillableWhatnotNumber(ptr("WH-123")).
 		AddSellingPlaceIDs(place.ID).
 		AddLabelIDs(lbl.ID).
 		Save(ctx)
@@ -200,11 +209,6 @@ func TestItemLifecycleWithEdgesAndSearch(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, byPlace, 1)
 
-	// Search: by Whatnot number.
-	byWhatnot, err := gen.Item.Query().Where(item.WhatnotNumberEQ("WH-123")).All(ctx)
-	require.NoError(t, err)
-	require.Len(t, byWhatnot, 1)
-
 	// Search: by label.
 	byLabel, err := gen.Item.Query().Where(item.HasLabelsWith(label.IDEQ(lbl.ID))).All(ctx)
 	require.NoError(t, err)
@@ -223,26 +227,37 @@ func TestItemLifecycleWithEdgesAndSearch(t *testing.T) {
 	require.Equal(t, int64(8000), *sold.SoldPriceCents)
 }
 
-func TestWhatnotNumberUniqueWhenSet(t *testing.T) {
+// The repository numbers items itself: counting up from 1, never reusing the
+// number of a deleted item, and never changing one on update.
+func TestItemNumbersAreAssignedByTheRepository(t *testing.T) {
 	client := testDB(t)
 	truncate(t, client)
 	ctx := context.Background()
 	gen := client.GetDBFromContext(ctx)
 	ownerID, err := ensureOwner(ctx, gen)
 	require.NoError(t, err)
+	items := entadapter.NewItemRepo(gen)
 
-	_, err = gen.Item.Create().SetName("A").SetOwnerID(ownerID).SetWhatnotNumber("WN-1").Save(ctx)
+	first, err := items.Create(ctx, domain.NewItem{Name: "little wooden duck", OwnerID: ownerID})
 	require.NoError(t, err)
+	second, err := items.Create(ctx, domain.NewItem{Name: "lamp", OwnerID: ownerID})
+	require.NoError(t, err)
+	require.Equal(t, 1, first.Number)
+	require.Equal(t, 2, second.Number)
+	require.Equal(t, "1. little wooden duck", first.Title())
 
-	// Same whatnot number → constraint error.
-	_, err = gen.Item.Create().SetName("B").SetOwnerID(ownerID).SetWhatnotNumber("WN-1").Save(ctx)
-	require.Error(t, err)
+	renamed, err := items.Update(ctx, second.ID, domain.ItemPatch{Name: "brass lamp"})
+	require.NoError(t, err)
+	require.Equal(t, 2, renamed.Number, "an update never renumbers")
 
-	// NULL whatnot numbers are allowed repeatedly.
-	for i := 0; i < 3; i++ {
-		_, err = gen.Item.Create().SetName(fmt.Sprintf("no-whatnot-%d", i)).SetOwnerID(ownerID).Save(ctx)
-		require.NoError(t, err)
-	}
+	require.NoError(t, items.SoftDelete(ctx, second.ID))
+	third, err := items.Create(ctx, domain.NewItem{Name: "vase", OwnerID: ownerID})
+	require.NoError(t, err)
+	require.Equal(t, 3, third.Number, "a deleted item's number is not reused")
+
+	// The unique index is the backstop for two creates racing to one number.
+	_, err = gen.Item.Create().SetNumber(3).SetName("clash").SetOwnerID(ownerID).Save(ctx)
+	require.True(t, generated.IsConstraintError(err), "err = %v", err)
 }
 
 func TestEnsureOwnerIdempotent(t *testing.T) {
@@ -263,7 +278,7 @@ func TestEnsureOwnerIdempotent(t *testing.T) {
 }
 
 // Empty strings from the PWA mean "clear this field": they must land as NULL,
-// not "", because whatnot_number is unique when present.
+// not "".
 func TestClearFieldsWithEmptyString(t *testing.T) {
 	client := testDB(t)
 	truncate(t, client)
@@ -274,12 +289,12 @@ func TestClearFieldsWithEmptyString(t *testing.T) {
 	require.NoError(t, err)
 
 	made := make([]string, 0, 2)
-	for i, wn := range []string{"214", "215"} {
+	for i := range 2 {
 		it, err := gen.Item.Create().
+			SetNumber(nextTestNumber()).
 			SetName(fmt.Sprintf("bowl %d", i)).
 			SetOwnerID(owner).
 			SetNotes("chip on rim").
-			SetWhatnotNumber(wn).
 			Save(ctx)
 		require.NoError(t, err)
 		made = append(made, it.ID)
@@ -288,16 +303,14 @@ func TestClearFieldsWithEmptyString(t *testing.T) {
 	items := entadapter.NewItemRepo(gen)
 	for _, id := range made {
 		updated, err := items.Update(ctx, id, domain.ItemPatch{
-			Name:          "bowl",
-			Notes:         domain.Clearable(ptr("")),
-			WhatnotNumber: domain.Clearable(ptr("")),
+			Name:  "bowl",
+			Notes: domain.Clearable(ptr("")),
 		})
-		require.NoError(t, err, "clearing both items must not collide on whatnot_number")
+		require.NoError(t, err)
 		require.Nil(t, updated.Notes)
-		require.Nil(t, updated.WhatnotNumber)
 	}
 
-	cleared, err := gen.Item.Query().Where(item.WhatnotNumberIsNil()).Count(ctx)
+	cleared, err := gen.Item.Query().Where(item.NotesIsNil()).Count(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 2, cleared)
 }
@@ -554,7 +567,7 @@ func TestListCarriesCoverImageURL(t *testing.T) {
 
 	owner, err := ensureOwner(ctx, gen)
 	require.NoError(t, err)
-	it, err := gen.Item.Create().SetName("jadeite mug").SetOwnerID(owner).Save(ctx)
+	it, err := gen.Item.Create().SetNumber(nextTestNumber()).SetName("jadeite mug").SetOwnerID(owner).Save(ctx)
 	require.NoError(t, err)
 
 	// display_order decides the cover, not insertion order.

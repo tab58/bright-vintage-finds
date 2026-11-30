@@ -4,6 +4,7 @@ package generated
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"main-api/db/generated/item"
@@ -12,6 +13,7 @@ import (
 	"main-api/db/generated/predicate"
 	"main-api/db/generated/sellingplace"
 	"main-api/db/generated/user"
+	"main-api/db/generated/whatnotproduct"
 	"sync"
 	"time"
 
@@ -28,11 +30,12 @@ const (
 	OpUpdateOne = ent.OpUpdateOne
 
 	// Node types.
-	TypeItem         = "Item"
-	TypeItemImage    = "ItemImage"
-	TypeLabel        = "Label"
-	TypeSellingPlace = "SellingPlace"
-	TypeUser         = "User"
+	TypeItem           = "Item"
+	TypeItemImage      = "ItemImage"
+	TypeLabel          = "Label"
+	TypeSellingPlace   = "SellingPlace"
+	TypeUser           = "User"
+	TypeWhatnotProduct = "WhatnotProduct"
 )
 
 // ItemMutation represents an operation that mutates the Item nodes in the graph.
@@ -71,7 +74,8 @@ type ItemMutation struct {
 	weight_oz                 *float64
 	addweight_oz              *float64
 	notes                     *string
-	whatnot_number            *string
+	number                    *int
+	addnumber                 *int
 	sold_price_cents          *int64
 	addsold_price_cents       *int64
 	sold_at                   *time.Time
@@ -81,6 +85,8 @@ type ItemMutation struct {
 	images                    map[string]struct{}
 	removedimages             map[string]struct{}
 	clearedimages             bool
+	whatnot_product           *string
+	clearedwhatnot_product    bool
 	selling_places            map[string]struct{}
 	removedselling_places     map[string]struct{}
 	clearedselling_places     bool
@@ -1365,53 +1371,60 @@ func (m *ItemMutation) ResetNotes() {
 	delete(m.clearedFields, item.FieldNotes)
 }
 
-// SetWhatnotNumber sets the "whatnot_number" field.
-func (m *ItemMutation) SetWhatnotNumber(s string) {
-	m.whatnot_number = &s
+// SetNumber sets the "number" field.
+func (m *ItemMutation) SetNumber(i int) {
+	m.number = &i
+	m.addnumber = nil
 }
 
-// WhatnotNumber returns the value of the "whatnot_number" field in the mutation.
-func (m *ItemMutation) WhatnotNumber() (r string, exists bool) {
-	v := m.whatnot_number
+// Number returns the value of the "number" field in the mutation.
+func (m *ItemMutation) Number() (r int, exists bool) {
+	v := m.number
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// OldWhatnotNumber returns the old "whatnot_number" field's value of the Item entity.
+// OldNumber returns the old "number" field's value of the Item entity.
 // If the Item object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *ItemMutation) OldWhatnotNumber(ctx context.Context) (v *string, err error) {
+func (m *ItemMutation) OldNumber(ctx context.Context) (v int, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldWhatnotNumber is only allowed on UpdateOne operations")
+		return v, errors.New("OldNumber is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldWhatnotNumber requires an ID field in the mutation")
+		return v, errors.New("OldNumber requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldWhatnotNumber: %w", err)
+		return v, fmt.Errorf("querying old value for OldNumber: %w", err)
 	}
-	return oldValue.WhatnotNumber, nil
+	return oldValue.Number, nil
 }
 
-// ClearWhatnotNumber clears the value of the "whatnot_number" field.
-func (m *ItemMutation) ClearWhatnotNumber() {
-	m.whatnot_number = nil
-	m.clearedFields[item.FieldWhatnotNumber] = struct{}{}
+// AddNumber adds i to the "number" field.
+func (m *ItemMutation) AddNumber(i int) {
+	if m.addnumber != nil {
+		*m.addnumber += i
+	} else {
+		m.addnumber = &i
+	}
 }
 
-// WhatnotNumberCleared returns if the "whatnot_number" field was cleared in this mutation.
-func (m *ItemMutation) WhatnotNumberCleared() bool {
-	_, ok := m.clearedFields[item.FieldWhatnotNumber]
-	return ok
+// AddedNumber returns the value that was added to the "number" field in this mutation.
+func (m *ItemMutation) AddedNumber() (r int, exists bool) {
+	v := m.addnumber
+	if v == nil {
+		return
+	}
+	return *v, true
 }
 
-// ResetWhatnotNumber resets all changes to the "whatnot_number" field.
-func (m *ItemMutation) ResetWhatnotNumber() {
-	m.whatnot_number = nil
-	delete(m.clearedFields, item.FieldWhatnotNumber)
+// ResetNumber resets all changes to the "number" field.
+func (m *ItemMutation) ResetNumber() {
+	m.number = nil
+	m.addnumber = nil
 }
 
 // SetSoldPriceCents sets the "sold_price_cents" field.
@@ -1675,6 +1688,45 @@ func (m *ItemMutation) ResetImages() {
 	m.removedimages = nil
 }
 
+// SetWhatnotProductID sets the "whatnot_product" edge to the WhatnotProduct entity by id.
+func (m *ItemMutation) SetWhatnotProductID(id string) {
+	m.whatnot_product = &id
+}
+
+// ClearWhatnotProduct clears the "whatnot_product" edge to the WhatnotProduct entity.
+func (m *ItemMutation) ClearWhatnotProduct() {
+	m.clearedwhatnot_product = true
+}
+
+// WhatnotProductCleared reports if the "whatnot_product" edge to the WhatnotProduct entity was cleared.
+func (m *ItemMutation) WhatnotProductCleared() bool {
+	return m.clearedwhatnot_product
+}
+
+// WhatnotProductID returns the "whatnot_product" edge ID in the mutation.
+func (m *ItemMutation) WhatnotProductID() (id string, exists bool) {
+	if m.whatnot_product != nil {
+		return *m.whatnot_product, true
+	}
+	return
+}
+
+// WhatnotProductIDs returns the "whatnot_product" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// WhatnotProductID instead. It exists only for internal usage by the builders.
+func (m *ItemMutation) WhatnotProductIDs() (ids []string) {
+	if id := m.whatnot_product; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetWhatnotProduct resets all changes to the "whatnot_product" edge.
+func (m *ItemMutation) ResetWhatnotProduct() {
+	m.whatnot_product = nil
+	m.clearedwhatnot_product = false
+}
+
 // AddSellingPlaceIDs adds the "selling_places" edge to the SellingPlace entity by ids.
 func (m *ItemMutation) AddSellingPlaceIDs(ids ...string) {
 	if m.selling_places == nil {
@@ -1911,8 +1963,8 @@ func (m *ItemMutation) Fields() []string {
 	if m.notes != nil {
 		fields = append(fields, item.FieldNotes)
 	}
-	if m.whatnot_number != nil {
-		fields = append(fields, item.FieldWhatnotNumber)
+	if m.number != nil {
+		fields = append(fields, item.FieldNumber)
 	}
 	if m.sold_price_cents != nil {
 		fields = append(fields, item.FieldSoldPriceCents)
@@ -1975,8 +2027,8 @@ func (m *ItemMutation) Field(name string) (ent.Value, bool) {
 		return m.WeightOz()
 	case item.FieldNotes:
 		return m.Notes()
-	case item.FieldWhatnotNumber:
-		return m.WhatnotNumber()
+	case item.FieldNumber:
+		return m.Number()
 	case item.FieldSoldPriceCents:
 		return m.SoldPriceCents()
 	case item.FieldSoldAt:
@@ -2036,8 +2088,8 @@ func (m *ItemMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldWeightOz(ctx)
 	case item.FieldNotes:
 		return m.OldNotes(ctx)
-	case item.FieldWhatnotNumber:
-		return m.OldWhatnotNumber(ctx)
+	case item.FieldNumber:
+		return m.OldNumber(ctx)
 	case item.FieldSoldPriceCents:
 		return m.OldSoldPriceCents(ctx)
 	case item.FieldSoldAt:
@@ -2207,12 +2259,12 @@ func (m *ItemMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetNotes(v)
 		return nil
-	case item.FieldWhatnotNumber:
-		v, ok := value.(string)
+	case item.FieldNumber:
+		v, ok := value.(int)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetWhatnotNumber(v)
+		m.SetNumber(v)
 		return nil
 	case item.FieldSoldPriceCents:
 		v, ok := value.(int64)
@@ -2267,6 +2319,9 @@ func (m *ItemMutation) AddedFields() []string {
 	if m.addweight_oz != nil {
 		fields = append(fields, item.FieldWeightOz)
 	}
+	if m.addnumber != nil {
+		fields = append(fields, item.FieldNumber)
+	}
 	if m.addsold_price_cents != nil {
 		fields = append(fields, item.FieldSoldPriceCents)
 	}
@@ -2294,6 +2349,8 @@ func (m *ItemMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedWeightLbs()
 	case item.FieldWeightOz:
 		return m.AddedWeightOz()
+	case item.FieldNumber:
+		return m.AddedNumber()
 	case item.FieldSoldPriceCents:
 		return m.AddedSoldPriceCents()
 	}
@@ -2361,6 +2418,13 @@ func (m *ItemMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddWeightOz(v)
 		return nil
+	case item.FieldNumber:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddNumber(v)
+		return nil
 	case item.FieldSoldPriceCents:
 		v, ok := value.(int64)
 		if !ok {
@@ -2423,9 +2487,6 @@ func (m *ItemMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(item.FieldNotes) {
 		fields = append(fields, item.FieldNotes)
-	}
-	if m.FieldCleared(item.FieldWhatnotNumber) {
-		fields = append(fields, item.FieldWhatnotNumber)
 	}
 	if m.FieldCleared(item.FieldSoldPriceCents) {
 		fields = append(fields, item.FieldSoldPriceCents)
@@ -2497,9 +2558,6 @@ func (m *ItemMutation) ClearField(name string) error {
 		return nil
 	case item.FieldNotes:
 		m.ClearNotes()
-		return nil
-	case item.FieldWhatnotNumber:
-		m.ClearWhatnotNumber()
 		return nil
 	case item.FieldSoldPriceCents:
 		m.ClearSoldPriceCents()
@@ -2584,8 +2642,8 @@ func (m *ItemMutation) ResetField(name string) error {
 	case item.FieldNotes:
 		m.ResetNotes()
 		return nil
-	case item.FieldWhatnotNumber:
-		m.ResetWhatnotNumber()
+	case item.FieldNumber:
+		m.ResetNumber()
 		return nil
 	case item.FieldSoldPriceCents:
 		m.ResetSoldPriceCents()
@@ -2602,12 +2660,15 @@ func (m *ItemMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *ItemMutation) AddedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 6)
 	if m.owner != nil {
 		edges = append(edges, item.EdgeOwner)
 	}
 	if m.images != nil {
 		edges = append(edges, item.EdgeImages)
+	}
+	if m.whatnot_product != nil {
+		edges = append(edges, item.EdgeWhatnotProduct)
 	}
 	if m.selling_places != nil {
 		edges = append(edges, item.EdgeSellingPlaces)
@@ -2635,6 +2696,10 @@ func (m *ItemMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case item.EdgeWhatnotProduct:
+		if id := m.whatnot_product; id != nil {
+			return []ent.Value{*id}
+		}
 	case item.EdgeSellingPlaces:
 		ids := make([]ent.Value, 0, len(m.selling_places))
 		for id := range m.selling_places {
@@ -2657,7 +2722,7 @@ func (m *ItemMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *ItemMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 6)
 	if m.removedimages != nil {
 		edges = append(edges, item.EdgeImages)
 	}
@@ -2698,12 +2763,15 @@ func (m *ItemMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *ItemMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 6)
 	if m.clearedowner {
 		edges = append(edges, item.EdgeOwner)
 	}
 	if m.clearedimages {
 		edges = append(edges, item.EdgeImages)
+	}
+	if m.clearedwhatnot_product {
+		edges = append(edges, item.EdgeWhatnotProduct)
 	}
 	if m.clearedselling_places {
 		edges = append(edges, item.EdgeSellingPlaces)
@@ -2725,6 +2793,8 @@ func (m *ItemMutation) EdgeCleared(name string) bool {
 		return m.clearedowner
 	case item.EdgeImages:
 		return m.clearedimages
+	case item.EdgeWhatnotProduct:
+		return m.clearedwhatnot_product
 	case item.EdgeSellingPlaces:
 		return m.clearedselling_places
 	case item.EdgeLabels:
@@ -2742,6 +2812,9 @@ func (m *ItemMutation) ClearEdge(name string) error {
 	case item.EdgeOwner:
 		m.ClearOwner()
 		return nil
+	case item.EdgeWhatnotProduct:
+		m.ClearWhatnotProduct()
+		return nil
 	case item.EdgeSoldPlace:
 		m.ClearSoldPlace()
 		return nil
@@ -2758,6 +2831,9 @@ func (m *ItemMutation) ResetEdge(name string) error {
 		return nil
 	case item.EdgeImages:
 		m.ResetImages()
+		return nil
+	case item.EdgeWhatnotProduct:
+		m.ResetWhatnotProduct()
 		return nil
 	case item.EdgeSellingPlaces:
 		m.ResetSellingPlaces()
@@ -6009,4 +6085,1383 @@ func (m *UserMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown User edge %s", name)
+}
+
+// WhatnotProductMutation represents an operation that mutates the WhatnotProduct nodes in the graph.
+type WhatnotProductMutation struct {
+	config
+	op                    Op
+	typ                   string
+	id                    *string
+	created_at            *time.Time
+	updated_at            *time.Time
+	version               *int
+	addversion            *int
+	status                *whatnotproduct.Status
+	product_id            *string
+	variant_id            *string
+	product_url           *string
+	category_id           *string
+	pushed_title          *string
+	pushed_price_cents    *int64
+	addpushed_price_cents *int64
+	last_error            *string
+	synced_at             *time.Time
+	product_json          *jsontext.Value
+	appendproduct_json    jsontext.Value
+	variant_json          *jsontext.Value
+	appendvariant_json    jsontext.Value
+	clearedFields         map[string]struct{}
+	item                  *string
+	cleareditem           bool
+	done                  bool
+	oldValue              func(context.Context) (*WhatnotProduct, error)
+	predicates            []predicate.WhatnotProduct
+}
+
+var _ ent.Mutation = (*WhatnotProductMutation)(nil)
+
+// whatnotproductOption allows management of the mutation configuration using functional options.
+type whatnotproductOption func(*WhatnotProductMutation)
+
+// newWhatnotProductMutation creates new mutation for the WhatnotProduct entity.
+func newWhatnotProductMutation(c config, op Op, opts ...whatnotproductOption) *WhatnotProductMutation {
+	m := &WhatnotProductMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeWhatnotProduct,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withWhatnotProductID sets the ID field of the mutation.
+func withWhatnotProductID(id string) whatnotproductOption {
+	return func(m *WhatnotProductMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *WhatnotProduct
+		)
+		m.oldValue = func(ctx context.Context) (*WhatnotProduct, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().WhatnotProduct.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withWhatnotProduct sets the old WhatnotProduct of the mutation.
+func withWhatnotProduct(node *WhatnotProduct) whatnotproductOption {
+	return func(m *WhatnotProductMutation) {
+		m.oldValue = func(context.Context) (*WhatnotProduct, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m WhatnotProductMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m WhatnotProductMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("generated: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of WhatnotProduct entities.
+func (m *WhatnotProductMutation) SetID(id string) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *WhatnotProductMutation) ID() (id string, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *WhatnotProductMutation) IDs(ctx context.Context) ([]string, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []string{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().WhatnotProduct.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *WhatnotProductMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *WhatnotProductMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *WhatnotProductMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *WhatnotProductMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *WhatnotProductMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *WhatnotProductMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetVersion sets the "version" field.
+func (m *WhatnotProductMutation) SetVersion(i int) {
+	m.version = &i
+	m.addversion = nil
+}
+
+// Version returns the value of the "version" field in the mutation.
+func (m *WhatnotProductMutation) Version() (r int, exists bool) {
+	v := m.version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVersion returns the old "version" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldVersion(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVersion: %w", err)
+	}
+	return oldValue.Version, nil
+}
+
+// AddVersion adds i to the "version" field.
+func (m *WhatnotProductMutation) AddVersion(i int) {
+	if m.addversion != nil {
+		*m.addversion += i
+	} else {
+		m.addversion = &i
+	}
+}
+
+// AddedVersion returns the value that was added to the "version" field in this mutation.
+func (m *WhatnotProductMutation) AddedVersion() (r int, exists bool) {
+	v := m.addversion
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetVersion resets all changes to the "version" field.
+func (m *WhatnotProductMutation) ResetVersion() {
+	m.version = nil
+	m.addversion = nil
+}
+
+// SetStatus sets the "status" field.
+func (m *WhatnotProductMutation) SetStatus(w whatnotproduct.Status) {
+	m.status = &w
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *WhatnotProductMutation) Status() (r whatnotproduct.Status, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldStatus(ctx context.Context) (v whatnotproduct.Status, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *WhatnotProductMutation) ResetStatus() {
+	m.status = nil
+}
+
+// SetProductID sets the "product_id" field.
+func (m *WhatnotProductMutation) SetProductID(s string) {
+	m.product_id = &s
+}
+
+// ProductID returns the value of the "product_id" field in the mutation.
+func (m *WhatnotProductMutation) ProductID() (r string, exists bool) {
+	v := m.product_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProductID returns the old "product_id" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldProductID(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProductID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProductID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProductID: %w", err)
+	}
+	return oldValue.ProductID, nil
+}
+
+// ClearProductID clears the value of the "product_id" field.
+func (m *WhatnotProductMutation) ClearProductID() {
+	m.product_id = nil
+	m.clearedFields[whatnotproduct.FieldProductID] = struct{}{}
+}
+
+// ProductIDCleared returns if the "product_id" field was cleared in this mutation.
+func (m *WhatnotProductMutation) ProductIDCleared() bool {
+	_, ok := m.clearedFields[whatnotproduct.FieldProductID]
+	return ok
+}
+
+// ResetProductID resets all changes to the "product_id" field.
+func (m *WhatnotProductMutation) ResetProductID() {
+	m.product_id = nil
+	delete(m.clearedFields, whatnotproduct.FieldProductID)
+}
+
+// SetVariantID sets the "variant_id" field.
+func (m *WhatnotProductMutation) SetVariantID(s string) {
+	m.variant_id = &s
+}
+
+// VariantID returns the value of the "variant_id" field in the mutation.
+func (m *WhatnotProductMutation) VariantID() (r string, exists bool) {
+	v := m.variant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVariantID returns the old "variant_id" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldVariantID(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVariantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVariantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVariantID: %w", err)
+	}
+	return oldValue.VariantID, nil
+}
+
+// ClearVariantID clears the value of the "variant_id" field.
+func (m *WhatnotProductMutation) ClearVariantID() {
+	m.variant_id = nil
+	m.clearedFields[whatnotproduct.FieldVariantID] = struct{}{}
+}
+
+// VariantIDCleared returns if the "variant_id" field was cleared in this mutation.
+func (m *WhatnotProductMutation) VariantIDCleared() bool {
+	_, ok := m.clearedFields[whatnotproduct.FieldVariantID]
+	return ok
+}
+
+// ResetVariantID resets all changes to the "variant_id" field.
+func (m *WhatnotProductMutation) ResetVariantID() {
+	m.variant_id = nil
+	delete(m.clearedFields, whatnotproduct.FieldVariantID)
+}
+
+// SetProductURL sets the "product_url" field.
+func (m *WhatnotProductMutation) SetProductURL(s string) {
+	m.product_url = &s
+}
+
+// ProductURL returns the value of the "product_url" field in the mutation.
+func (m *WhatnotProductMutation) ProductURL() (r string, exists bool) {
+	v := m.product_url
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProductURL returns the old "product_url" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldProductURL(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProductURL is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProductURL requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProductURL: %w", err)
+	}
+	return oldValue.ProductURL, nil
+}
+
+// ClearProductURL clears the value of the "product_url" field.
+func (m *WhatnotProductMutation) ClearProductURL() {
+	m.product_url = nil
+	m.clearedFields[whatnotproduct.FieldProductURL] = struct{}{}
+}
+
+// ProductURLCleared returns if the "product_url" field was cleared in this mutation.
+func (m *WhatnotProductMutation) ProductURLCleared() bool {
+	_, ok := m.clearedFields[whatnotproduct.FieldProductURL]
+	return ok
+}
+
+// ResetProductURL resets all changes to the "product_url" field.
+func (m *WhatnotProductMutation) ResetProductURL() {
+	m.product_url = nil
+	delete(m.clearedFields, whatnotproduct.FieldProductURL)
+}
+
+// SetCategoryID sets the "category_id" field.
+func (m *WhatnotProductMutation) SetCategoryID(s string) {
+	m.category_id = &s
+}
+
+// CategoryID returns the value of the "category_id" field in the mutation.
+func (m *WhatnotProductMutation) CategoryID() (r string, exists bool) {
+	v := m.category_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCategoryID returns the old "category_id" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldCategoryID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCategoryID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCategoryID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCategoryID: %w", err)
+	}
+	return oldValue.CategoryID, nil
+}
+
+// ResetCategoryID resets all changes to the "category_id" field.
+func (m *WhatnotProductMutation) ResetCategoryID() {
+	m.category_id = nil
+}
+
+// SetPushedTitle sets the "pushed_title" field.
+func (m *WhatnotProductMutation) SetPushedTitle(s string) {
+	m.pushed_title = &s
+}
+
+// PushedTitle returns the value of the "pushed_title" field in the mutation.
+func (m *WhatnotProductMutation) PushedTitle() (r string, exists bool) {
+	v := m.pushed_title
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPushedTitle returns the old "pushed_title" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldPushedTitle(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPushedTitle is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPushedTitle requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPushedTitle: %w", err)
+	}
+	return oldValue.PushedTitle, nil
+}
+
+// ClearPushedTitle clears the value of the "pushed_title" field.
+func (m *WhatnotProductMutation) ClearPushedTitle() {
+	m.pushed_title = nil
+	m.clearedFields[whatnotproduct.FieldPushedTitle] = struct{}{}
+}
+
+// PushedTitleCleared returns if the "pushed_title" field was cleared in this mutation.
+func (m *WhatnotProductMutation) PushedTitleCleared() bool {
+	_, ok := m.clearedFields[whatnotproduct.FieldPushedTitle]
+	return ok
+}
+
+// ResetPushedTitle resets all changes to the "pushed_title" field.
+func (m *WhatnotProductMutation) ResetPushedTitle() {
+	m.pushed_title = nil
+	delete(m.clearedFields, whatnotproduct.FieldPushedTitle)
+}
+
+// SetPushedPriceCents sets the "pushed_price_cents" field.
+func (m *WhatnotProductMutation) SetPushedPriceCents(i int64) {
+	m.pushed_price_cents = &i
+	m.addpushed_price_cents = nil
+}
+
+// PushedPriceCents returns the value of the "pushed_price_cents" field in the mutation.
+func (m *WhatnotProductMutation) PushedPriceCents() (r int64, exists bool) {
+	v := m.pushed_price_cents
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPushedPriceCents returns the old "pushed_price_cents" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldPushedPriceCents(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPushedPriceCents is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPushedPriceCents requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPushedPriceCents: %w", err)
+	}
+	return oldValue.PushedPriceCents, nil
+}
+
+// AddPushedPriceCents adds i to the "pushed_price_cents" field.
+func (m *WhatnotProductMutation) AddPushedPriceCents(i int64) {
+	if m.addpushed_price_cents != nil {
+		*m.addpushed_price_cents += i
+	} else {
+		m.addpushed_price_cents = &i
+	}
+}
+
+// AddedPushedPriceCents returns the value that was added to the "pushed_price_cents" field in this mutation.
+func (m *WhatnotProductMutation) AddedPushedPriceCents() (r int64, exists bool) {
+	v := m.addpushed_price_cents
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearPushedPriceCents clears the value of the "pushed_price_cents" field.
+func (m *WhatnotProductMutation) ClearPushedPriceCents() {
+	m.pushed_price_cents = nil
+	m.addpushed_price_cents = nil
+	m.clearedFields[whatnotproduct.FieldPushedPriceCents] = struct{}{}
+}
+
+// PushedPriceCentsCleared returns if the "pushed_price_cents" field was cleared in this mutation.
+func (m *WhatnotProductMutation) PushedPriceCentsCleared() bool {
+	_, ok := m.clearedFields[whatnotproduct.FieldPushedPriceCents]
+	return ok
+}
+
+// ResetPushedPriceCents resets all changes to the "pushed_price_cents" field.
+func (m *WhatnotProductMutation) ResetPushedPriceCents() {
+	m.pushed_price_cents = nil
+	m.addpushed_price_cents = nil
+	delete(m.clearedFields, whatnotproduct.FieldPushedPriceCents)
+}
+
+// SetLastError sets the "last_error" field.
+func (m *WhatnotProductMutation) SetLastError(s string) {
+	m.last_error = &s
+}
+
+// LastError returns the value of the "last_error" field in the mutation.
+func (m *WhatnotProductMutation) LastError() (r string, exists bool) {
+	v := m.last_error
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastError returns the old "last_error" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldLastError(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastError is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastError requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastError: %w", err)
+	}
+	return oldValue.LastError, nil
+}
+
+// ClearLastError clears the value of the "last_error" field.
+func (m *WhatnotProductMutation) ClearLastError() {
+	m.last_error = nil
+	m.clearedFields[whatnotproduct.FieldLastError] = struct{}{}
+}
+
+// LastErrorCleared returns if the "last_error" field was cleared in this mutation.
+func (m *WhatnotProductMutation) LastErrorCleared() bool {
+	_, ok := m.clearedFields[whatnotproduct.FieldLastError]
+	return ok
+}
+
+// ResetLastError resets all changes to the "last_error" field.
+func (m *WhatnotProductMutation) ResetLastError() {
+	m.last_error = nil
+	delete(m.clearedFields, whatnotproduct.FieldLastError)
+}
+
+// SetSyncedAt sets the "synced_at" field.
+func (m *WhatnotProductMutation) SetSyncedAt(t time.Time) {
+	m.synced_at = &t
+}
+
+// SyncedAt returns the value of the "synced_at" field in the mutation.
+func (m *WhatnotProductMutation) SyncedAt() (r time.Time, exists bool) {
+	v := m.synced_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSyncedAt returns the old "synced_at" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldSyncedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSyncedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSyncedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSyncedAt: %w", err)
+	}
+	return oldValue.SyncedAt, nil
+}
+
+// ClearSyncedAt clears the value of the "synced_at" field.
+func (m *WhatnotProductMutation) ClearSyncedAt() {
+	m.synced_at = nil
+	m.clearedFields[whatnotproduct.FieldSyncedAt] = struct{}{}
+}
+
+// SyncedAtCleared returns if the "synced_at" field was cleared in this mutation.
+func (m *WhatnotProductMutation) SyncedAtCleared() bool {
+	_, ok := m.clearedFields[whatnotproduct.FieldSyncedAt]
+	return ok
+}
+
+// ResetSyncedAt resets all changes to the "synced_at" field.
+func (m *WhatnotProductMutation) ResetSyncedAt() {
+	m.synced_at = nil
+	delete(m.clearedFields, whatnotproduct.FieldSyncedAt)
+}
+
+// SetProductJSON sets the "product_json" field.
+func (m *WhatnotProductMutation) SetProductJSON(j jsontext.Value) {
+	m.product_json = &j
+	m.appendproduct_json = nil
+}
+
+// ProductJSON returns the value of the "product_json" field in the mutation.
+func (m *WhatnotProductMutation) ProductJSON() (r jsontext.Value, exists bool) {
+	v := m.product_json
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProductJSON returns the old "product_json" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldProductJSON(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProductJSON is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProductJSON requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProductJSON: %w", err)
+	}
+	return oldValue.ProductJSON, nil
+}
+
+// AppendProductJSON adds j to the "product_json" field.
+func (m *WhatnotProductMutation) AppendProductJSON(j jsontext.Value) {
+	m.appendproduct_json = append(m.appendproduct_json, j...)
+}
+
+// AppendedProductJSON returns the list of values that were appended to the "product_json" field in this mutation.
+func (m *WhatnotProductMutation) AppendedProductJSON() (jsontext.Value, bool) {
+	if len(m.appendproduct_json) == 0 {
+		return nil, false
+	}
+	return m.appendproduct_json, true
+}
+
+// ClearProductJSON clears the value of the "product_json" field.
+func (m *WhatnotProductMutation) ClearProductJSON() {
+	m.product_json = nil
+	m.appendproduct_json = nil
+	m.clearedFields[whatnotproduct.FieldProductJSON] = struct{}{}
+}
+
+// ProductJSONCleared returns if the "product_json" field was cleared in this mutation.
+func (m *WhatnotProductMutation) ProductJSONCleared() bool {
+	_, ok := m.clearedFields[whatnotproduct.FieldProductJSON]
+	return ok
+}
+
+// ResetProductJSON resets all changes to the "product_json" field.
+func (m *WhatnotProductMutation) ResetProductJSON() {
+	m.product_json = nil
+	m.appendproduct_json = nil
+	delete(m.clearedFields, whatnotproduct.FieldProductJSON)
+}
+
+// SetVariantJSON sets the "variant_json" field.
+func (m *WhatnotProductMutation) SetVariantJSON(j jsontext.Value) {
+	m.variant_json = &j
+	m.appendvariant_json = nil
+}
+
+// VariantJSON returns the value of the "variant_json" field in the mutation.
+func (m *WhatnotProductMutation) VariantJSON() (r jsontext.Value, exists bool) {
+	v := m.variant_json
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVariantJSON returns the old "variant_json" field's value of the WhatnotProduct entity.
+// If the WhatnotProduct object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WhatnotProductMutation) OldVariantJSON(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVariantJSON is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVariantJSON requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVariantJSON: %w", err)
+	}
+	return oldValue.VariantJSON, nil
+}
+
+// AppendVariantJSON adds j to the "variant_json" field.
+func (m *WhatnotProductMutation) AppendVariantJSON(j jsontext.Value) {
+	m.appendvariant_json = append(m.appendvariant_json, j...)
+}
+
+// AppendedVariantJSON returns the list of values that were appended to the "variant_json" field in this mutation.
+func (m *WhatnotProductMutation) AppendedVariantJSON() (jsontext.Value, bool) {
+	if len(m.appendvariant_json) == 0 {
+		return nil, false
+	}
+	return m.appendvariant_json, true
+}
+
+// ClearVariantJSON clears the value of the "variant_json" field.
+func (m *WhatnotProductMutation) ClearVariantJSON() {
+	m.variant_json = nil
+	m.appendvariant_json = nil
+	m.clearedFields[whatnotproduct.FieldVariantJSON] = struct{}{}
+}
+
+// VariantJSONCleared returns if the "variant_json" field was cleared in this mutation.
+func (m *WhatnotProductMutation) VariantJSONCleared() bool {
+	_, ok := m.clearedFields[whatnotproduct.FieldVariantJSON]
+	return ok
+}
+
+// ResetVariantJSON resets all changes to the "variant_json" field.
+func (m *WhatnotProductMutation) ResetVariantJSON() {
+	m.variant_json = nil
+	m.appendvariant_json = nil
+	delete(m.clearedFields, whatnotproduct.FieldVariantJSON)
+}
+
+// SetItemID sets the "item" edge to the Item entity by id.
+func (m *WhatnotProductMutation) SetItemID(id string) {
+	m.item = &id
+}
+
+// ClearItem clears the "item" edge to the Item entity.
+func (m *WhatnotProductMutation) ClearItem() {
+	m.cleareditem = true
+}
+
+// ItemCleared reports if the "item" edge to the Item entity was cleared.
+func (m *WhatnotProductMutation) ItemCleared() bool {
+	return m.cleareditem
+}
+
+// ItemID returns the "item" edge ID in the mutation.
+func (m *WhatnotProductMutation) ItemID() (id string, exists bool) {
+	if m.item != nil {
+		return *m.item, true
+	}
+	return
+}
+
+// ItemIDs returns the "item" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ItemID instead. It exists only for internal usage by the builders.
+func (m *WhatnotProductMutation) ItemIDs() (ids []string) {
+	if id := m.item; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetItem resets all changes to the "item" edge.
+func (m *WhatnotProductMutation) ResetItem() {
+	m.item = nil
+	m.cleareditem = false
+}
+
+// Where appends a list predicates to the WhatnotProductMutation builder.
+func (m *WhatnotProductMutation) Where(ps ...predicate.WhatnotProduct) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the WhatnotProductMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *WhatnotProductMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.WhatnotProduct, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *WhatnotProductMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *WhatnotProductMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (WhatnotProduct).
+func (m *WhatnotProductMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *WhatnotProductMutation) Fields() []string {
+	fields := make([]string, 0, 14)
+	if m.created_at != nil {
+		fields = append(fields, whatnotproduct.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, whatnotproduct.FieldUpdatedAt)
+	}
+	if m.version != nil {
+		fields = append(fields, whatnotproduct.FieldVersion)
+	}
+	if m.status != nil {
+		fields = append(fields, whatnotproduct.FieldStatus)
+	}
+	if m.product_id != nil {
+		fields = append(fields, whatnotproduct.FieldProductID)
+	}
+	if m.variant_id != nil {
+		fields = append(fields, whatnotproduct.FieldVariantID)
+	}
+	if m.product_url != nil {
+		fields = append(fields, whatnotproduct.FieldProductURL)
+	}
+	if m.category_id != nil {
+		fields = append(fields, whatnotproduct.FieldCategoryID)
+	}
+	if m.pushed_title != nil {
+		fields = append(fields, whatnotproduct.FieldPushedTitle)
+	}
+	if m.pushed_price_cents != nil {
+		fields = append(fields, whatnotproduct.FieldPushedPriceCents)
+	}
+	if m.last_error != nil {
+		fields = append(fields, whatnotproduct.FieldLastError)
+	}
+	if m.synced_at != nil {
+		fields = append(fields, whatnotproduct.FieldSyncedAt)
+	}
+	if m.product_json != nil {
+		fields = append(fields, whatnotproduct.FieldProductJSON)
+	}
+	if m.variant_json != nil {
+		fields = append(fields, whatnotproduct.FieldVariantJSON)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *WhatnotProductMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case whatnotproduct.FieldCreatedAt:
+		return m.CreatedAt()
+	case whatnotproduct.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case whatnotproduct.FieldVersion:
+		return m.Version()
+	case whatnotproduct.FieldStatus:
+		return m.Status()
+	case whatnotproduct.FieldProductID:
+		return m.ProductID()
+	case whatnotproduct.FieldVariantID:
+		return m.VariantID()
+	case whatnotproduct.FieldProductURL:
+		return m.ProductURL()
+	case whatnotproduct.FieldCategoryID:
+		return m.CategoryID()
+	case whatnotproduct.FieldPushedTitle:
+		return m.PushedTitle()
+	case whatnotproduct.FieldPushedPriceCents:
+		return m.PushedPriceCents()
+	case whatnotproduct.FieldLastError:
+		return m.LastError()
+	case whatnotproduct.FieldSyncedAt:
+		return m.SyncedAt()
+	case whatnotproduct.FieldProductJSON:
+		return m.ProductJSON()
+	case whatnotproduct.FieldVariantJSON:
+		return m.VariantJSON()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *WhatnotProductMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case whatnotproduct.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case whatnotproduct.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case whatnotproduct.FieldVersion:
+		return m.OldVersion(ctx)
+	case whatnotproduct.FieldStatus:
+		return m.OldStatus(ctx)
+	case whatnotproduct.FieldProductID:
+		return m.OldProductID(ctx)
+	case whatnotproduct.FieldVariantID:
+		return m.OldVariantID(ctx)
+	case whatnotproduct.FieldProductURL:
+		return m.OldProductURL(ctx)
+	case whatnotproduct.FieldCategoryID:
+		return m.OldCategoryID(ctx)
+	case whatnotproduct.FieldPushedTitle:
+		return m.OldPushedTitle(ctx)
+	case whatnotproduct.FieldPushedPriceCents:
+		return m.OldPushedPriceCents(ctx)
+	case whatnotproduct.FieldLastError:
+		return m.OldLastError(ctx)
+	case whatnotproduct.FieldSyncedAt:
+		return m.OldSyncedAt(ctx)
+	case whatnotproduct.FieldProductJSON:
+		return m.OldProductJSON(ctx)
+	case whatnotproduct.FieldVariantJSON:
+		return m.OldVariantJSON(ctx)
+	}
+	return nil, fmt.Errorf("unknown WhatnotProduct field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WhatnotProductMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case whatnotproduct.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case whatnotproduct.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case whatnotproduct.FieldVersion:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVersion(v)
+		return nil
+	case whatnotproduct.FieldStatus:
+		v, ok := value.(whatnotproduct.Status)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
+		return nil
+	case whatnotproduct.FieldProductID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProductID(v)
+		return nil
+	case whatnotproduct.FieldVariantID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVariantID(v)
+		return nil
+	case whatnotproduct.FieldProductURL:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProductURL(v)
+		return nil
+	case whatnotproduct.FieldCategoryID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCategoryID(v)
+		return nil
+	case whatnotproduct.FieldPushedTitle:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPushedTitle(v)
+		return nil
+	case whatnotproduct.FieldPushedPriceCents:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPushedPriceCents(v)
+		return nil
+	case whatnotproduct.FieldLastError:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastError(v)
+		return nil
+	case whatnotproduct.FieldSyncedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSyncedAt(v)
+		return nil
+	case whatnotproduct.FieldProductJSON:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProductJSON(v)
+		return nil
+	case whatnotproduct.FieldVariantJSON:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVariantJSON(v)
+		return nil
+	}
+	return fmt.Errorf("unknown WhatnotProduct field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *WhatnotProductMutation) AddedFields() []string {
+	var fields []string
+	if m.addversion != nil {
+		fields = append(fields, whatnotproduct.FieldVersion)
+	}
+	if m.addpushed_price_cents != nil {
+		fields = append(fields, whatnotproduct.FieldPushedPriceCents)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *WhatnotProductMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case whatnotproduct.FieldVersion:
+		return m.AddedVersion()
+	case whatnotproduct.FieldPushedPriceCents:
+		return m.AddedPushedPriceCents()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *WhatnotProductMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case whatnotproduct.FieldVersion:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddVersion(v)
+		return nil
+	case whatnotproduct.FieldPushedPriceCents:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPushedPriceCents(v)
+		return nil
+	}
+	return fmt.Errorf("unknown WhatnotProduct numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *WhatnotProductMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(whatnotproduct.FieldProductID) {
+		fields = append(fields, whatnotproduct.FieldProductID)
+	}
+	if m.FieldCleared(whatnotproduct.FieldVariantID) {
+		fields = append(fields, whatnotproduct.FieldVariantID)
+	}
+	if m.FieldCleared(whatnotproduct.FieldProductURL) {
+		fields = append(fields, whatnotproduct.FieldProductURL)
+	}
+	if m.FieldCleared(whatnotproduct.FieldPushedTitle) {
+		fields = append(fields, whatnotproduct.FieldPushedTitle)
+	}
+	if m.FieldCleared(whatnotproduct.FieldPushedPriceCents) {
+		fields = append(fields, whatnotproduct.FieldPushedPriceCents)
+	}
+	if m.FieldCleared(whatnotproduct.FieldLastError) {
+		fields = append(fields, whatnotproduct.FieldLastError)
+	}
+	if m.FieldCleared(whatnotproduct.FieldSyncedAt) {
+		fields = append(fields, whatnotproduct.FieldSyncedAt)
+	}
+	if m.FieldCleared(whatnotproduct.FieldProductJSON) {
+		fields = append(fields, whatnotproduct.FieldProductJSON)
+	}
+	if m.FieldCleared(whatnotproduct.FieldVariantJSON) {
+		fields = append(fields, whatnotproduct.FieldVariantJSON)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *WhatnotProductMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *WhatnotProductMutation) ClearField(name string) error {
+	switch name {
+	case whatnotproduct.FieldProductID:
+		m.ClearProductID()
+		return nil
+	case whatnotproduct.FieldVariantID:
+		m.ClearVariantID()
+		return nil
+	case whatnotproduct.FieldProductURL:
+		m.ClearProductURL()
+		return nil
+	case whatnotproduct.FieldPushedTitle:
+		m.ClearPushedTitle()
+		return nil
+	case whatnotproduct.FieldPushedPriceCents:
+		m.ClearPushedPriceCents()
+		return nil
+	case whatnotproduct.FieldLastError:
+		m.ClearLastError()
+		return nil
+	case whatnotproduct.FieldSyncedAt:
+		m.ClearSyncedAt()
+		return nil
+	case whatnotproduct.FieldProductJSON:
+		m.ClearProductJSON()
+		return nil
+	case whatnotproduct.FieldVariantJSON:
+		m.ClearVariantJSON()
+		return nil
+	}
+	return fmt.Errorf("unknown WhatnotProduct nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *WhatnotProductMutation) ResetField(name string) error {
+	switch name {
+	case whatnotproduct.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case whatnotproduct.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case whatnotproduct.FieldVersion:
+		m.ResetVersion()
+		return nil
+	case whatnotproduct.FieldStatus:
+		m.ResetStatus()
+		return nil
+	case whatnotproduct.FieldProductID:
+		m.ResetProductID()
+		return nil
+	case whatnotproduct.FieldVariantID:
+		m.ResetVariantID()
+		return nil
+	case whatnotproduct.FieldProductURL:
+		m.ResetProductURL()
+		return nil
+	case whatnotproduct.FieldCategoryID:
+		m.ResetCategoryID()
+		return nil
+	case whatnotproduct.FieldPushedTitle:
+		m.ResetPushedTitle()
+		return nil
+	case whatnotproduct.FieldPushedPriceCents:
+		m.ResetPushedPriceCents()
+		return nil
+	case whatnotproduct.FieldLastError:
+		m.ResetLastError()
+		return nil
+	case whatnotproduct.FieldSyncedAt:
+		m.ResetSyncedAt()
+		return nil
+	case whatnotproduct.FieldProductJSON:
+		m.ResetProductJSON()
+		return nil
+	case whatnotproduct.FieldVariantJSON:
+		m.ResetVariantJSON()
+		return nil
+	}
+	return fmt.Errorf("unknown WhatnotProduct field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *WhatnotProductMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.item != nil {
+		edges = append(edges, whatnotproduct.EdgeItem)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *WhatnotProductMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case whatnotproduct.EdgeItem:
+		if id := m.item; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *WhatnotProductMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *WhatnotProductMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *WhatnotProductMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.cleareditem {
+		edges = append(edges, whatnotproduct.EdgeItem)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *WhatnotProductMutation) EdgeCleared(name string) bool {
+	switch name {
+	case whatnotproduct.EdgeItem:
+		return m.cleareditem
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *WhatnotProductMutation) ClearEdge(name string) error {
+	switch name {
+	case whatnotproduct.EdgeItem:
+		m.ClearItem()
+		return nil
+	}
+	return fmt.Errorf("unknown WhatnotProduct unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *WhatnotProductMutation) ResetEdge(name string) error {
+	switch name {
+	case whatnotproduct.EdgeItem:
+		m.ResetItem()
+		return nil
+	}
+	return fmt.Errorf("unknown WhatnotProduct edge %s", name)
 }

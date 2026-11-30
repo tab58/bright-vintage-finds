@@ -8,6 +8,7 @@ import (
 	"main-api/db/generated/label"
 	"main-api/db/generated/sellingplace"
 	"main-api/db/generated/user"
+	"main-api/db/generated/whatnotproduct"
 	"main-api/db/schema"
 	"time"
 )
@@ -171,4 +172,31 @@ func init() {
 	userDescID := userMixinFields0[0].Descriptor()
 	// user.DefaultID holds the default value on creation for the id field.
 	user.DefaultID = userDescID.Default.(func() string)
+	whatnotproductMixin := schema.WhatnotProduct{}.Mixin()
+	whatnotproductMixinFields0 := whatnotproductMixin[0].Fields()
+	_ = whatnotproductMixinFields0
+	whatnotproductMixinFields1 := whatnotproductMixin[1].Fields()
+	_ = whatnotproductMixinFields1
+	whatnotproductMixinFields2 := whatnotproductMixin[2].Fields()
+	_ = whatnotproductMixinFields2
+	whatnotproductFields := schema.WhatnotProduct{}.Fields()
+	_ = whatnotproductFields
+	// whatnotproductDescCreatedAt is the schema descriptor for created_at field.
+	whatnotproductDescCreatedAt := whatnotproductMixinFields1[0].Descriptor()
+	// whatnotproduct.DefaultCreatedAt holds the default value on creation for the created_at field.
+	whatnotproduct.DefaultCreatedAt = whatnotproductDescCreatedAt.Default.(func() time.Time)
+	// whatnotproductDescUpdatedAt is the schema descriptor for updated_at field.
+	whatnotproductDescUpdatedAt := whatnotproductMixinFields2[0].Descriptor()
+	// whatnotproduct.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	whatnotproduct.DefaultUpdatedAt = whatnotproductDescUpdatedAt.Default.(func() time.Time)
+	// whatnotproduct.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	whatnotproduct.UpdateDefaultUpdatedAt = whatnotproductDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// whatnotproductDescVersion is the schema descriptor for version field.
+	whatnotproductDescVersion := whatnotproductMixinFields2[1].Descriptor()
+	// whatnotproduct.DefaultVersion holds the default value on creation for the version field.
+	whatnotproduct.DefaultVersion = whatnotproductDescVersion.Default.(int)
+	// whatnotproductDescID is the schema descriptor for id field.
+	whatnotproductDescID := whatnotproductMixinFields0[0].Descriptor()
+	// whatnotproduct.DefaultID holds the default value on creation for the id field.
+	whatnotproduct.DefaultID = whatnotproductDescID.Default.(func() string)
 }

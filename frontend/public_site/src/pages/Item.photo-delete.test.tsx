@@ -93,7 +93,7 @@ describe('T9 S-1 tapping the x', () => {
     // Given: item.status = draft, item.liveness = live, a live photo P at
     // display_order = 1, delete_operation.phase = idle.
     draw();
-    await screen.findByRole('heading', { name: 'Pyrex bowl' });
+    await screen.findByRole('heading', { name: '1. Pyrex bowl' });
 
     // When: E1 TapPhotoDeleteAffordance(item_id, image_id = P).
     await userEvent.click(affordanceFor(2)!);
@@ -129,7 +129,7 @@ describe('T9 S-1 tapping the x', () => {
     // must only open the dialog — the operation never leaves idle, which shows
     // as no request, no busy state and no notice on the page.
     draw();
-    await screen.findByRole('heading', { name: 'Pyrex bowl' });
+    await screen.findByRole('heading', { name: '1. Pyrex bowl' });
     await userEvent.click(affordanceFor(1)!);
     await screen.findByRole('dialog');
 
@@ -150,7 +150,7 @@ describe('T9 S-1 tapping the x', () => {
     // Given: the same draft strip; When: the x on the middle photo is tapped
     // and the dialog confirmed.
     draw();
-    await screen.findByRole('heading', { name: 'Pyrex bowl' });
+    await screen.findByRole('heading', { name: '1. Pyrex bowl' });
     await userEvent.click(affordanceFor(2)!);
     await screen.findByRole('dialog');
 
@@ -182,7 +182,7 @@ describe('T9 S-2 dismissing the dialog', () => {
     'S-2 dismissal = %s leaves every photo at its order and sends no request',
     async (dismissal) => {
       const { unmount } = draw();
-      await screen.findByRole('heading', { name: 'Pyrex bowl' });
+      await screen.findByRole('heading', { name: '1. Pyrex bowl' });
       await userEvent.click(affordanceFor(2)!);
       await screen.findByRole('dialog');
       const before = stripSrcs();
@@ -222,7 +222,7 @@ describe('T9 S-35 the affordance off-draft', () => {
     'S-35 status = %s renders no per-photo delete affordance at all, not a disabled one',
     async (status) => {
       draw({ status });
-      await screen.findByRole('heading', { name: 'Pyrex bowl' });
+      await screen.findByRole('heading', { name: '1. Pyrex bowl' });
 
       // The strip itself is still rendered, so the absence below is the
       // affordance's absence and not a missing strip.
@@ -243,7 +243,7 @@ describe('T9 S-29 the zero-photo strip', () => {
     // Given: item.liveness = live, item.image_count = 0, status = draft. When:
     // E12 ViewItemOrPhotos(item_id, surface = admin item view).
     draw({}, []);
-    await screen.findByRole('heading', { name: 'Pyrex bowl' });
+    await screen.findByRole('heading', { name: '1. Pyrex bowl' });
 
     // Then: NO_OP on state; an explicit no-photos state rather than a blank or
     // broken strip, and the add-photos affordance is still offered while draft.
@@ -274,7 +274,7 @@ describe('T9 N-1 the whole flow', () => {
       // Given: a draft with three live photos; When: the x on that photo is
       // tapped (E1, deleting nothing) and the dialog confirmed (E2).
       draw();
-      await screen.findByRole('heading', { name: 'Pyrex bowl' });
+      await screen.findByRole('heading', { name: '1. Pyrex bowl' });
       const remaining = PHOTOS.filter((p) => p.id !== imageId);
 
       await userEvent.click(affordanceFor(index + 1)!);
