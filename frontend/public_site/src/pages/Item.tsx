@@ -11,6 +11,7 @@ import {
   Tag,
   Trash2,
   Undo2,
+  X,
 } from 'lucide-react';
 import { ChipPicker } from '@/components/chip-picker';
 import {
@@ -27,7 +28,26 @@ import {
   type ItemFields,
 } from '@/components/item-fields';
 import { ListItDialog } from '@/components/list-it-dialog';
-import { shortDuration } from '@/components/duration';
+import { PhotoDeleteDialog } from '@/components/photo-delete-dialog';
+import { itemSubtitle } from '@/inventory/display';
+import { classifyDeleteError } from '@/inventory/photo-delete';
+import {
+  canAddPhotos as photosEditable,
+  canDelete as deletable,
+  canDeletePhoto,
+  canList as listable,
+  isReadOnly,
+  STATUS_LABEL,
+} from '@/inventory/rules';
+import {
+  CUSTOM_PLACE,
+  isSaleReady,
+  resolvePlaceId,
+  saleDefaults,
+  toSaleBody,
+  type SaleDraft,
+} from '@/inventory/sale';
+import { centsToInput } from '@/lib/money';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -43,6 +63,7 @@ import {
   createLabel,
   createSellingPlace,
   deleteItem,
+  deleteItemImage,
   getItem,
   listItemImages,
   listLabels,
@@ -61,13 +82,6 @@ import {
 // picker, which beats any custom listbox.
 const selectClass =
   'h-11 w-full rounded-md border bg-transparent px-3 text-[15px] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50';
-
-const STATUS_LABEL: Record<ItemStatus, string> = {
-  draft: 'Draft',
-  listed: 'Active',
-  sold: 'Sold',
-  archived: 'Archived',
-};
 
 const STATUS_STYLE: Record<ItemStatus, string> = {
   draft: 'bg-secondary text-secondary-foreground',
@@ -97,6 +111,21 @@ export default function ItemPage() {
   const [sellOpen, setSellOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // The photo the confirm dialog was opened for. Null when no dialog is open.
+  const [photoToDelete, setPhotoToDelete] = useState<string | null>(null);
+  // The outcome of the last photo delete, shown as a notice under the strip.
+  // `retry` is present only for the outcomes the owner may retry by hand.
+  const [photoNotice, setPhotoNotice] = useState<{
+    message: string;
+    retry?: string;
+  } | null>(null);
+  // A photo delete that found the item itself gone: there is no surface left,
+  // so the page shows the not-found notice instead of a strip.
+  const [itemGone, setItemGone] = useState(false);
+  // Set when the API refused with the draft-only 409: the item is no longer a
+  // draft, so the strip drops the per-photo affordance even before the reload
+  // catches up (S-4b, S-35).
+  const [photoDeletesBlocked, setPhotoDeletesBlocked] = useState(false);
   const cameraInput = useRef<HTMLInputElement>(null);
   const libraryInput = useRef<HTMLInputElement>(null);
   // Details are read-only until the owner deliberately opens the form.
@@ -125,9 +154,7 @@ export default function ItemPage() {
     setFields(fieldsFromItem(it));
     setCheckedPlaces(new Set(it.selling_place_ids));
     setCheckedLabels(new Set(it.label_ids));
-    setSoldPrice(
-      it.sold_price_cents != null ? (it.sold_price_cents / 100).toFixed(2) : '',
-    );
+    setSoldPrice(centsToInput(it.sold_price_cents));
     setSoldAt(it.sold_at?.slice(0, 10) ?? '');
   }
 
@@ -163,6 +190,20 @@ export default function ItemPage() {
     }
   }
 
+  if (itemGone) {
+    return (
+      <main className="mx-auto flex max-w-[480px] flex-col gap-2 p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))]">
+        <p className="text-sm text-destructive">
+          This item no longer exists — it was deleted from another device.
+          Return to the inventory list.
+        </p>
+        <Link to="/inventory" className="text-sm underline">
+          ← Back to inventory
+        </Link>
+      </main>
+    );
+  }
+
   if (error && !item) {
     return (
       <main className="mx-auto flex max-w-[480px] flex-col gap-2 p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))]">
@@ -181,17 +222,56 @@ export default function ItemPage() {
     );
   }
 
-  // Sold and archived items are records, not forms: nothing on them is editable.
-  const readOnly = item.status === 'sold' || item.status === 'archived';
-  // Photos stay editable while the item is still a draft; once listed it is
-  // out in the world and the pictures are part of the listing.
-  const canAddPhotos = item.status === 'draft';
-  // Deletable: a draft that never went out, or anything already archived —
-  // archiving is the deliberate step before disposal. The API enforces it too.
-  const canDelete =
-    item.status === 'archived' ||
-    (item.status === 'draft' && !item.first_listed_at);
-  const canList = checkedPlaces.size > 0;
+  const readOnly = isReadOnly(item);
+  const canAddPhotos = photosEditable(item);
+  const canDelete = deletable(item);
+  const canList = listable(checkedPlaces);
+  // Deleting one photo shares the add-photos gate (a draft), not canDelete:
+  // an ever-listed draft still allows it (S-8).
+  const photoDeletable = canDeletePhoto(item) && !photoDeletesBlocked;
+
+  // Confirmed photo delete: the only path that sends the request. The outcome
+  // is classified from the thrown error (inventory/photo-delete.ts) and each
+  // branch renders its own state; nothing is silently retried.
+  const deletePhoto = async (imageId: string) => {
+    setBusy(true);
+    setError(null);
+    setPhotoNotice(null);
+    try {
+      await deleteItemImage(item.id, imageId);
+      setPhotoToDelete(null);
+      setImages(await listItemImages(item.id));
+    } catch (e) {
+      const outcome = classifyDeleteError(e);
+      setPhotoToDelete(null);
+      if (outcome.kind === 'item-not-found') {
+        // No item surface is left to keep a strip on; show the notice and an
+        // explicit way back instead.
+        setItemGone(true);
+      } else if (outcome.kind === 'photo-not-found') {
+        // The photo is already gone, so reload the strip without it and say so.
+        setImages(await listItemImages(item.id).catch(() => images));
+        setPhotoNotice({ message: 'That photo is already gone.' });
+      } else if (outcome.kind === 'not-a-draft') {
+        // The item is no longer a draft: show the message and drop the
+        // affordance, without retrying (S-4b).
+        setPhotoDeletesBlocked(true);
+        setPhotoNotice({ message: outcome.message });
+      } else {
+        // failure (503/500-class) and no-response both keep the photo; the
+        // latter is reported as an unknown result with an explicit retry.
+        setPhotoNotice({
+          message:
+            outcome.kind === 'no-response'
+              ? `Delete failed — we could not reach the server, so it may or may not have been deleted. ${outcome.message}`
+              : `Delete failed: ${outcome.message}`,
+          retry: outcome.retryable ? imageId : undefined,
+        });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   function toggle(
     set: Set<string>,
@@ -236,14 +316,7 @@ export default function ItemPage() {
     }
   }
 
-  const subtitle =
-    item.status === 'listed' && item.listed_at
-      ? `Listed ${shortDuration(item.listed_at)} ago`
-      : item.status === 'sold' && item.sold_at
-        ? `Sold ${item.sold_at.slice(0, 10)}${item.first_listed_at ? ` · ${shortDuration(item.first_listed_at, item.sold_at)} to sell` : ''}`
-        : item.whatnot_number
-          ? `WN ${item.whatnot_number}`
-          : 'No Whatnot number';
+  const subtitle = itemSubtitle(item);
 
   return (
     <div className="min-h-dvh bg-muted/40">
@@ -271,9 +344,14 @@ export default function ItemPage() {
         </div>
       </header>
 
-      {images.length > 0 && (
+      {(images.length > 0 || canAddPhotos) && (
         <div className="border-b bg-background">
           <div className="flex gap-2 overflow-x-auto px-4 py-3">
+            {images.length === 0 && (
+              <p className="py-4 text-sm text-muted-foreground">
+                No photos yet.
+              </p>
+            )}
             {images.map((img, i) => (
               <div
                 key={img.id}
@@ -289,6 +367,19 @@ export default function ItemPage() {
                     Cover
                   </span>
                 )}
+                {photoDeletable && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhotoNotice(null);
+                      setPhotoToDelete(img.id);
+                    }}
+                    aria-label={`Delete photo ${i + 1}`}
+                    className="absolute top-1 right-1 rounded-full bg-black/60 p-0.5 text-white"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
               </div>
             ))}
             {canAddPhotos && (
@@ -302,6 +393,23 @@ export default function ItemPage() {
               </button>
             )}
           </div>
+          {photoNotice && (
+            <div className="flex items-center gap-2 px-4 pb-3">
+              <p className="min-w-0 flex-1 text-sm text-destructive">
+                {photoNotice.message}
+              </p>
+              {photoNotice.retry && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void deletePhoto(photoNotice.retry!)}
+                  className="shrink-0 text-sm font-medium underline"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -644,6 +752,15 @@ export default function ItemPage() {
         </DialogContent>
       </Dialog>
 
+      <PhotoDeleteDialog
+        open={photoToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setPhotoToDelete(null);
+        }}
+        itemName={item.name}
+        onConfirm={() => deletePhoto(photoToDelete!)}
+      />
+
       <ListItDialog
         open={listOpen}
         onOpenChange={setListOpen}
@@ -681,10 +798,6 @@ export default function ItemPage() {
   );
 }
 
-// Sentinel for the "Custom…" option: picking it reveals a name field, and
-// confirming creates a real selling place so the sale keeps its FK.
-const CUSTOM_PLACE = '__custom__';
-
 function SaleRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b py-2 last:border-b-0">
@@ -716,40 +829,24 @@ function MarkSoldDialog({
     sold_place_id: string;
   }) => Promise<void>;
 }) {
-  const [price, setPrice] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [placeId, setPlaceId] = useState(defaultPlaceId);
+  const [draft, setDraft] = useState<SaleDraft>(() =>
+    saleDefaults(defaultPlaceId, defaultPriceCents),
+  );
   const [customName, setCustomName] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { price, date, placeId } = draft;
 
   useEffect(() => {
     if (open) {
-      setPlaceId(defaultPlaceId);
-      setPrice(
-        defaultPriceCents != null ? (defaultPriceCents / 100).toFixed(2) : '',
-      );
+      setDraft(saleDefaults(defaultPlaceId, defaultPriceCents));
       setCustomName('');
       setError(null);
     }
   }, [open, defaultPlaceId, defaultPriceCents]);
 
   const custom = placeId === CUSTOM_PLACE;
-  const ready =
-    price !== '' && (custom ? customName.trim() !== '' : placeId !== '');
-
-  // Re-use a place that already exists under that name rather than tripping
-  // the unique-name constraint with a near-duplicate.
-  async function resolvePlaceId(): Promise<string> {
-    if (!custom) return placeId;
-    const name = customName.trim();
-    const existing = places.find(
-      (p) => p.name.toLowerCase() === name.toLowerCase(),
-    );
-    if (existing) return existing.id;
-    const created = await onCreatePlace(name);
-    return created.id;
-  }
+  const ready = isSaleReady(draft, customName);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -764,7 +861,7 @@ function MarkSoldDialog({
               id="sale-place"
               className={selectClass}
               value={placeId}
-              onChange={(e) => setPlaceId(e.target.value)}
+              onChange={(e) => setDraft({ ...draft, placeId: e.target.value })}
             >
               <option value="">Choose a place…</option>
               {places.map((p) => (
@@ -803,7 +900,9 @@ function MarkSoldDialog({
                   inputMode="decimal"
                   placeholder="0.00"
                   value={price}
-                  onChange={(e) => setPrice(e.target.value)}
+                  onChange={(e) =>
+                    setDraft({ ...draft, price: e.target.value })
+                  }
                 />
               </div>
             </div>
@@ -814,7 +913,7 @@ function MarkSoldDialog({
                 type="date"
                 className="h-11"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => setDraft({ ...draft, date: e.target.value })}
               />
             </div>
           </div>
@@ -827,11 +926,13 @@ function MarkSoldDialog({
             onClick={async () => {
               setSaving(true);
               try {
-                await onConfirm({
-                  sold_at: new Date(date).toISOString(),
-                  sold_price_cents: Math.round(parseFloat(price) * 100),
-                  sold_place_id: await resolvePlaceId(),
-                });
+                const placeId = await resolvePlaceId(
+                  draft,
+                  customName,
+                  places,
+                  onCreatePlace,
+                );
+                await onConfirm(toSaleBody(draft, placeId));
               } catch (e) {
                 setError(String(e));
               } finally {

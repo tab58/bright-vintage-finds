@@ -20,6 +20,14 @@ type FakeImageStore struct {
 	// every read path.
 	PresignErr error
 
+	// BeforeDelete and AfterDelete script an interleaving around one object
+	// removal: the first runs with the object still present, the second once it
+	// is gone. A test stages "a concurrent request committed between the bytes
+	// going and the row going" by mutating the fake repositories from inside
+	// one of them, instead of racing goroutines.
+	BeforeDelete func(bucket, key string)
+	AfterDelete  func(bucket, key string)
+
 	BucketName string
 	Objects    map[string][]byte
 	Deleted    []string
@@ -62,7 +70,13 @@ func (s *FakeImageStore) Delete(_ context.Context, bucket, key string) error {
 	if s.Err != nil {
 		return s.Err
 	}
+	if s.BeforeDelete != nil {
+		s.BeforeDelete(bucket, key)
+	}
 	delete(s.Objects, bucket+"/"+key)
 	s.Deleted = append(s.Deleted, bucket+"/"+key)
+	if s.AfterDelete != nil {
+		s.AfterDelete(bucket, key)
+	}
 	return nil
 }

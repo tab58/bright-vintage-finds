@@ -56,6 +56,21 @@ func PlanStatusChange(next Status, current ItemStatusState, patchSetsSoldPlace b
 	}
 }
 
+// MsgPhotoNotDraft is the pinned detail of the photo delete's draft gate. It
+// is the client's branch key (S-4b), so it lives here with the rule.
+const MsgPhotoNotDraft = "photos can only be deleted while the item is a draft"
+
+// CanDeletePhoto reports whether one of an item's photos may be deleted. The
+// gate is the item's current status alone — a draft, whether or not it was
+// ever listed (S-8). It is deliberately not CanDelete, which additionally
+// requires never-listed and would refuse a restored draft.
+func CanDeletePhoto(status Status) error {
+	if status == StatusDraft {
+		return nil
+	}
+	return Conflict(MsgPhotoNotDraft)
+}
+
 // CanDelete reports whether an item may be deleted. Deletable: a draft that
 // never went out, or anything already archived — archiving is the deliberate
 // step before disposal. A live listing must be unlisted or archived first,

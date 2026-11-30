@@ -74,12 +74,33 @@ type ItemImageRepository interface {
 	// it once had as well as the ones it still shows.
 	ListForItemIncludingDeleted(ctx context.Context, itemID string) ([]domain.ItemImage, error)
 
-	// CountForItem counts an item's live photos, which decides the next
-	// display order.
+	// CountForItem counts an item's live photos.
 	CountForItem(ctx context.Context, itemID string) (int, error)
 
-	// Create records an uploaded photo.
+	// Create records an uploaded photo with the display order it is given.
 	Create(ctx context.Context, in domain.NewItemImage) (domain.ItemImage, error)
+
+	// AppendForItem records an uploaded photo at the current end of the
+	// item's live sequence. Unlike CountForItem plus Create, the count and the
+	// insert happen under one per-item lock, so an upload cannot interleave
+	// with a delete's renumber and take an order a surviving photo already
+	// holds. in.DisplayOrder is ignored: the count under the lock decides it.
+	AppendForItem(ctx context.Context, itemID string, in domain.NewItemImage) (domain.ItemImage, error)
+
+	// HardDeleteAndRenumber removes one photo row and writes a compacted
+	// display-order assignment for its surviving siblings, atomically.
+	//
+	// It is the delete path's unit of work, and it does not trust the
+	// sequence the caller computed. Inside one transaction it takes the
+	// per-item lock (SELECT ... FOR UPDATE on the item row), re-reads the
+	// item's live photo id set under that lock, and refuses with
+	// domain.ErrStalePhotoSet if that set differs from snapshot — the ids the
+	// caller's compacted assignments were derived from. Then it hard-deletes
+	// the row for imageID, returning domain.NotFound("photo not found") when
+	// it is not live, and writes compacted to the surviving live siblings.
+	// Both effects commit or neither. Snapshot order is irrelevant: the sets
+	// are compared.
+	HardDeleteAndRenumber(ctx context.Context, itemID, imageID string, snapshot []string, compacted []domain.ImageOrder) error
 
 	// HardDeleteForItem removes an item's photo rows outright. The rows go
 	// after the objects, so nothing is left in the bucket with no record of

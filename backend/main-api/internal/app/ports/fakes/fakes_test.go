@@ -363,6 +363,163 @@ func TestFakeErrorInjection(t *testing.T) {
 	}
 }
 
+func TestItemImageRepoAppendForItemCountsUnderTheLock(t *testing.T) {
+	ctx := context.Background()
+	repo := NewItemImageRepo()
+
+	first, err := repo.AppendForItem(ctx, "i1", domain.NewItemImage{ItemID: "i1", UploadKey: "a", ContentType: "image/jpeg"})
+	if err != nil {
+		t.Fatalf("AppendForItem: %v", err)
+	}
+	if first.DisplayOrder != 0 {
+		t.Errorf("first order = %d, want 0", first.DisplayOrder)
+	}
+
+	second, err := repo.AppendForItem(ctx, "i1", domain.NewItemImage{
+		ItemID: "i1", UploadKey: "b", ContentType: "image/jpeg", DisplayOrder: 99,
+	})
+	if err != nil {
+		t.Fatalf("second AppendForItem: %v", err)
+	}
+	if second.DisplayOrder != 1 {
+		t.Errorf("second order = %d, want the live count, ignoring the caller's value", second.DisplayOrder)
+	}
+
+	// The lock is taken per append, so two appends serialize on one item.
+	if len(repo.LockedItems) != 2 || repo.LockedItems[0] != "i1" {
+		t.Errorf("locked items = %v, want two locks on i1", repo.LockedItems)
+	}
+}
+
+func TestItemImageRepoHardDeleteAndRenumberRefusesAStaleSnapshot(t *testing.T) {
+	ctx := context.Background()
+	repo := NewItemImageRepo()
+	a := repo.Add(domain.ItemImage{ItemID: "i1", UploadKey: "a", DisplayOrder: 0})
+	b := repo.Add(domain.ItemImage{ItemID: "i1", UploadKey: "b", DisplayOrder: 1})
+
+	// The snapshot names a set that is not the live one (b was never there in
+	// this view), so the write must refuse and change nothing.
+	compacted := []domain.ImageOrder{{ImageID: a.ID, DisplayOrder: 0}}
+	err := repo.HardDeleteAndRenumber(ctx, "i1", a.ID, []string{"other"}, compacted)
+	if !errors.Is(err, domain.ErrStalePhotoSet) {
+		t.Fatalf("err = %v, want the stale photo set", err)
+	}
+	if len(repo.Remaining()) != 2 {
+		t.Errorf("rows after a refused write = %d, want both", len(repo.Remaining()))
+	}
+	if got := orderOf(repo, b.ID); got != 1 {
+		t.Errorf("sibling order after a refused write = %d, want it untouched", got)
+	}
+}
+
+func TestItemImageRepoHardDeleteAndRenumberAppliesDeleteAndAssignmentsTogether(t *testing.T) {
+	ctx := context.Background()
+	repo := NewItemImageRepo()
+	a := repo.Add(domain.ItemImage{ItemID: "i1", UploadKey: "a", DisplayOrder: 0})
+	b := repo.Add(domain.ItemImage{ItemID: "i1", UploadKey: "b", DisplayOrder: 1})
+	c := repo.Add(domain.ItemImage{ItemID: "i1", UploadKey: "c", DisplayOrder: 2})
+
+	compacted, err := domain.CompactDisplayOrder([]domain.ItemImage{a, b, c}, b.ID)
+	if err != nil {
+		t.Fatalf("CompactDisplayOrder: %v", err)
+	}
+	if err := repo.HardDeleteAndRenumber(ctx, "i1", b.ID, []string{a.ID, b.ID, c.ID}, compacted); err != nil {
+		t.Fatalf("HardDeleteAndRenumber: %v", err)
+	}
+
+	if got := keys(repo.Remaining()); len(got) != 2 || got[0] != "a" || got[1] != "c" {
+		t.Fatalf("remaining = %v, want a and c", got)
+	}
+	if got := orderOf(repo, c.ID); got != 1 {
+		t.Errorf("c order = %d, want 1 after compaction", got)
+	}
+}
+
+func TestItemImageRepoHardDeleteAndRenumberRefusesANonLiveTarget(t *testing.T) {
+	ctx := context.Background()
+	repo := NewItemImageRepo()
+	a := repo.Add(domain.ItemImage{ItemID: "i1", UploadKey: "a", DisplayOrder: 0})
+	foreign := repo.Add(domain.ItemImage{ItemID: "other", UploadKey: "x", DisplayOrder: 0})
+
+	// A photo owned by another item is not in this item's live set, so it reads
+	// as not found and the foreign row survives (I-5).
+	err := repo.HardDeleteAndRenumber(ctx, "i1", foreign.ID, []string{a.ID}, nil)
+	if !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("err = %v, want not found", err)
+	}
+	if got := keys(repo.Remaining()); len(got) != 2 {
+		t.Errorf("remaining = %v, want both rows untouched", got)
+	}
+}
+
+func TestItemImageRepoHardDeleteAndRenumberWritesNothingOnAWriteFailure(t *testing.T) {
+	ctx := context.Background()
+	repo := NewItemImageRepo()
+	boom := errors.New("row write failed")
+	repo.FailOnWrite = boom
+	a := repo.Add(domain.ItemImage{ItemID: "i1", UploadKey: "a", DisplayOrder: 0})
+	b := repo.Add(domain.ItemImage{ItemID: "i1", UploadKey: "b", DisplayOrder: 1})
+
+	compacted, _ := domain.CompactDisplayOrder([]domain.ItemImage{a, b}, a.ID)
+	err := repo.HardDeleteAndRenumber(ctx, "i1", a.ID, []string{a.ID, b.ID}, compacted)
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want the injected failure", err)
+	}
+	// The whole unit rolled back: the row and its sibling's order are as they
+	// were (S-22's rollback semantics).
+	if len(repo.Remaining()) != 2 {
+		t.Errorf("rows = %d, want both after a failed write", len(repo.Remaining()))
+	}
+	if got := orderOf(repo, b.ID); got != 1 {
+		t.Errorf("b order = %d, want it untouched", got)
+	}
+}
+
+func TestItemImageRepoLockIsNotReentrant(t *testing.T) {
+	ctx := context.Background()
+	repo := NewItemImageRepo()
+	// The hook models another request committing while the lock is held; it
+	// must not itself take the lock, so re-entry is reported as an error.
+	var reentry error
+	repo.OnLockItem = func(itemID string) {
+		_, reentry = repo.AppendForItem(ctx, itemID, domain.NewItemImage{ItemID: itemID})
+	}
+
+	if _, err := repo.AppendForItem(ctx, "i1", domain.NewItemImage{ItemID: "i1"}); err != nil {
+		t.Fatalf("outer AppendForItem: %v", err)
+	}
+	if reentry == nil || domain.KindOf(reentry) != domain.KindInternal {
+		t.Fatalf("re-entry err = %v, want an internal re-entry error", reentry)
+	}
+}
+
+func TestItemImageRepoHardDeleteForItemTakesTheLock(t *testing.T) {
+	ctx := context.Background()
+	repo := NewItemImageRepo()
+	repo.Add(domain.ItemImage{ItemID: "i1", UploadKey: "a", DisplayOrder: 0})
+	repo.Add(domain.ItemImage{ItemID: "i2", UploadKey: "b", DisplayOrder: 0})
+
+	if err := repo.HardDeleteForItem(ctx, "i1"); err != nil {
+		t.Fatalf("HardDeleteForItem: %v", err)
+	}
+	if len(repo.LockedItems) != 1 || repo.LockedItems[0] != "i1" {
+		t.Errorf("locked items = %v, want one lock on i1", repo.LockedItems)
+	}
+	if got := keys(repo.Remaining()); len(got) != 1 || got[0] != "b" {
+		t.Errorf("remaining = %v, want only i2's row", got)
+	}
+}
+
+// orderOf returns the stored display order of one row, or -1 when it is gone.
+func orderOf(repo *FakeItemImageRepo, id string) int {
+	for _, img := range repo.Remaining() {
+		if img.ID == id {
+			return img.DisplayOrder
+		}
+	}
+	return -1
+}
+
 func ptr[T any](v T) *T { return &v }
 
 func ids(items []domain.Item) []string {

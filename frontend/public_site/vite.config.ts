@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite';
+/// <reference types="vitest/config" />
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -57,6 +58,25 @@ export default defineConfig({
       '/admin': 'http://localhost:3000',
       '/public': 'http://localhost:3000',
       '/env.js': 'http://localhost:3000',
+    },
+  },
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: ['./src/test/setup.ts'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html'],
+      include: ['src/**/*.{ts,tsx}'],
+      // shadcn-generated primitives, the entry point and type-only files carry
+      // no rules of their own; the registry tracks behaviour, not chrome.
+      exclude: [
+        'src/components/ui/**',
+        'src/main.tsx',
+        'src/test/**',
+        'src/**/*.d.ts',
+      ],
+      thresholds: { lines: 80 },
     },
   },
 });

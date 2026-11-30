@@ -1,0 +1,47 @@
+name: Reusable -- frontend unit tests
+
+on:
+  workflow_call:
+    inputs:
+      app-path:
+        description: "Path to the web app (e.g., frontend/public_site)"
+        required: true
+        type: string
+      bun-version:
+        description: "Bun version to use"
+        required: false
+        default: "1.3.6"
+        type: string
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ inputs.bun-version }}
+
+      - name: Install dependencies
+        working-directory: ${{ inputs.app-path }}
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        working-directory: ${{ inputs.app-path }}
+        run: bunx tsc -b
+
+      # Coverage thresholds live in vite.config.ts; a drop below them fails here.
+      - name: Run unit tests with coverage
+        working-directory: ${{ inputs.app-path }}
+        run: bun run test:coverage
+
+      # The PWA rules are only real in the built worker: vite.config.ts states
+      # the intent, dist/sw.js is what ships to the phone.
+      - name: Build
+        working-directory: ${{ inputs.app-path }}
+        run: bun run build
+
+      - name: Check the generated service worker
+        working-directory: ${{ inputs.app-path }}
+        run: bun run check:sw

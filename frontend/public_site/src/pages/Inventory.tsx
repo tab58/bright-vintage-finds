@@ -9,7 +9,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ListItDialog } from '@/components/list-it-dialog';
-import { shortDuration } from '@/components/duration';
+import { GROUPS, rowMeta, rowsForGroup } from '@/inventory/display';
+import { canDelete, canList, sheetMoves } from '@/inventory/rules';
 import { Input } from '@/components/ui/input';
 import {
   listItems,
@@ -22,16 +23,6 @@ import {
   type Label,
   type SellingPlace,
 } from '../api/client';
-
-// Status groups, in the order items move through them. `listed` shows as
-// "Active"; the API value stays `listed`. Finished groups start collapsed so
-// old stock doesn't bury today's work.
-const GROUPS: { value: ItemStatus; label: string; openByDefault: boolean }[] = [
-  { value: 'draft', label: 'Draft', openByDefault: true },
-  { value: 'listed', label: 'Active', openByDefault: true },
-  { value: 'sold', label: 'Sold', openByDefault: false },
-  { value: 'archived', label: 'Archived', openByDefault: false },
-];
 
 // Native selects styled like the shadcn Input; no Select component installed yet.
 const selectClass =
@@ -179,10 +170,7 @@ export default function InventoryPage() {
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       {GROUPS.map(({ value, label }) => {
-        // Newest first: KSUID ids and created_at both sort by creation time.
-        const rows = items
-          .filter((it) => it.status === value)
-          .sort((a, b) => b.created_at.localeCompare(a.created_at));
+        const rows = rowsForGroup(items, value);
         if (rows.length === 0) return null;
         const isOpen = open.has(value);
         return (
@@ -247,23 +235,6 @@ export default function InventoryPage() {
   );
 }
 
-// Right-hand summary: listing age, Whatnot number, sale price — whichever apply.
-function meta(item: Item): string[] {
-  const parts: string[] = [];
-  // Active: how long it has been listed. Sold: how long it took to sell,
-  // measured from the first listing.
-  if (item.status === 'listed' && item.listed_at) {
-    parts.push(shortDuration(item.listed_at));
-  }
-  if (item.status === 'sold' && item.first_listed_at && item.sold_at) {
-    parts.push(`sold in ${shortDuration(item.first_listed_at, item.sold_at)}`);
-  }
-  if (item.whatnot_number) parts.push(`WN ${item.whatnot_number}`);
-  if (item.sold_price_cents != null)
-    parts.push(`$${(item.sold_price_cents / 100).toFixed(2)}`);
-  return parts;
-}
-
 function ItemRow({
   item,
   onLongPress,
@@ -321,28 +292,12 @@ function ItemRow({
           {item.name}
         </span>
         <span className="shrink-0 text-[13px] text-muted-foreground">
-          {meta(item).join(' · ')}
+          {rowMeta(item).join(' · ')}
         </span>
       </Link>
     </li>
   );
 }
-
-// The moves each status allows. Selling needs a place and a price, so it lives
-// on the item page rather than here. Deleting a draft is handled separately:
-// it is not a status change.
-const MOVES: Record<ItemStatus, { to: ItemStatus; label: string }[]> = {
-  draft: [
-    { to: 'listed', label: 'List it' },
-    { to: 'archived', label: 'Archive' },
-  ],
-  listed: [
-    { to: 'draft', label: 'Unlist' },
-    { to: 'archived', label: 'Archive' },
-  ],
-  sold: [],
-  archived: [{ to: 'draft', label: 'Restore to draft' }],
-};
 
 function ItemActions({
   item,
@@ -356,15 +311,9 @@ function ItemActions({
   onDelete: (item: Item) => void;
 }) {
   if (!item) return null;
-  // Same rule as the item page: never-listed drafts and archived items go,
-  // everything else has to be archived first (or is a sale, which stays).
-  const deletable =
-    item.status === 'archived' ||
-    (item.status === 'draft' && !item.first_listed_at);
-  const moves = MOVES[item.status].filter(
-    (m) => !(deletable && m.to === 'archived'),
-  );
-  const canList = item.selling_place_ids.length > 0;
+  const deletable = canDelete(item);
+  const moves = sheetMoves(item);
+  const listable = canList(item.selling_place_ids);
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
@@ -374,7 +323,7 @@ function ItemActions({
         </DialogHeader>
         <div className="flex flex-col gap-2">
           {moves.map((m) => {
-            const blocked = m.to === 'listed' && !canList;
+            const blocked = m.to === 'listed' && !listable;
             return (
               <Button
                 key={m.to}
@@ -401,7 +350,7 @@ function ItemActions({
               Sold items stay put. Open it to fix the sale.
             </p>
           )}
-          {moves.some((m) => m.to === 'listed') && !canList && (
+          {moves.some((m) => m.to === 'listed') && !listable && (
             <p className="text-xs text-muted-foreground">
               Needs a selling place — open the item to pick one.
             </p>

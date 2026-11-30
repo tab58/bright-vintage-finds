@@ -60,11 +60,16 @@ jobs:
       version: ${{ needs.main-api.outputs.new_release_version }}
     secrets: inherit
 
-  # public-site is a static site (no test suite); release + image build only.
-  # _go-release-docker.yml has no Go-specific steps despite the name.
-  public-site:
+  test-public-site:
     needs: detect-changes
     if: needs.detect-changes.outputs.public-site == 'true'
+    uses: ./.github/workflows/_frontend-unit-tests.yml
+    with:
+      app-path: frontend/public_site
+
+  # _go-release-docker.yml has no Go-specific steps despite the name.
+  public-site:
+    needs: test-public-site
     permissions:
       contents: write
       issues: write

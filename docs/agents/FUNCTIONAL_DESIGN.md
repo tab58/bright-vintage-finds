@@ -204,7 +204,9 @@ the banner explains which file failed and why (HEIC gets its own message).
   "Sold 2026-03-04 · 21d to sell", or the Whatnot number.
 - Photos strip, cover marked. Photos can be **added while the item is a draft**;
   once listed, the pictures are part of the live listing and the add button is
-  gone. There is no delete or reorder yet (§11).
+  gone. A single photo can be **deleted while the item is a draft** — the x on
+  each thumbnail opens a confirmation dialog, and confirming removes that one
+  photo permanently (§6). There is still no reorder (§11).
 - Details are **read-only until the owner opens the form** with *Edit details*,
   so a phone in a pocket cannot quietly rewrite an item. Whatnot number,
   selling places, labels and notes stay editable outside that form, because
@@ -246,6 +248,7 @@ the list-price box does not clear the stored price (§11).
 | Storage key | `items/<item-id>/<opaque-id><ext>`, preferring the filename's extension and falling back to the content type's — extensionless phone uploads still land usable |
 | Write order | Object first, then the row. A failure leaves an unreferenced object rather than a row pointing at nothing |
 | Display order | Next photo goes after the current last. The **first in display order is the cover** |
+| Deletion | One photo per request, drafts only (`DELETE /admin/items/{id}/images/{image_id}`). The object goes first, then the row hard-delete and the surviving photos' renumber in one locked transaction, so the live orders stay contiguous. Permanent — no undo, no trash |
 | Serving | Short-lived presigned GET URLs, valid 15 minutes, minted per request. The public API never exposes bucket or key |
 
 A presign failure surfaces as an error rather than an item with no cover —
@@ -297,6 +300,7 @@ route 404s unless the item is currently listed.
 | `POST` | `/admin/items/{id}/sold` | Record a sale: date, price, place |
 | `GET` | `/admin/items/{id}/images` | Photos with fresh view URLs |
 | `POST` | `/admin/items/{id}/images` | Upload one photo (multipart) |
+| `DELETE` | `/admin/items/{id}/images/{image_id}` | Delete one photo, drafts only (§6) |
 | `GET`/`POST` | `/admin/selling-places` | List / add |
 | `DELETE` | `/admin/selling-places/{id}` | Soft delete |
 | `GET`/`POST` | `/admin/labels` | List / add |
@@ -321,7 +325,7 @@ the API contract; the HTTP layer only picks the status code:
 |---|---|---|
 | invalid | 400 | `invalid status "pending"`, `measurement_unit must be inch or cm`, `unknown selling_place_ids`, `a sold item needs sold_place_id` |
 | not found | 404 | `item not found` |
-| conflict | 409 | `sold items are a record of the sale and cannot be deleted`; duplicate Whatnot number |
+| conflict | 409 | `sold items are a record of the sale and cannot be deleted`; duplicate Whatnot number; `photos can only be deleted while the item is a draft`; `the item's photos changed; try again` |
 | too large | 413 | `image exceeds 15 MB` |
 | unavailable | 503 | `object storage is not configured` |
 | anything else | 500 | detail not leaked |
@@ -402,8 +406,10 @@ Genuine gaps, in rough order of how much they cost the owner:
 2. **No sales insight.** Sale figures are stored on the item; there is no
    dashboard, no aggregate, no separate sales table. "Gains insight into their
    own sales" is stated intent, not shipped behaviour.
-3. **Photos cannot be deleted or reordered.** The cover is whichever photo was
-   uploaded first, and only draft items accept new ones.
+3. **Photos cannot be reordered.** A single photo can now be deleted from a
+   draft (§6), which renumbers the gap away; choosing a different cover, or any
+   other order change, is still impossible — the cover is whichever photo sits
+   first in display order.
 4. **Clearing a number is impossible.** Emptying the list-price or paid box
    leaves the stored value alone; only `notes` and `whatnot_number` have a clear
    convention.
@@ -424,7 +430,8 @@ For anyone changing behaviour — the rule belongs in exactly one of these:
 |---|---|
 | Status parsing, listing timestamps, sold-needs-a-place, deletion rules, upload validation, object keys, cover selection, page-size clamping, error wording | `backend/main-api/internal/app/domain` |
 | Use cases that sequence those rules over storage | package `app` (`internal/app/{app,items,catalog,images}.go`) |
-| Which moves are *offered*, when a price is demanded, read-only vs editable, batch intake behaviour | the PWA (`frontend/public_site/src/pages`) |
+| Which moves are *offered*, when a price is demanded, read-only vs editable, sale defaults, status grouping | the PWA's `frontend/public_site/src/inventory` (`rules.ts`, `sale.ts`, `display.ts`) and `src/lib/money.ts` |
+| Batch intake behaviour, photo staging, what each screen shows | the PWA's `frontend/public_site/src/pages` and `src/components` |
 | Wire shape, status codes, public field allow-list | `backend/main-api/api/routes` |
 | Row mapping, query transcription | `internal/app/adapters/ent` |
 

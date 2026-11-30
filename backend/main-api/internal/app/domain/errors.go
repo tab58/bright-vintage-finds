@@ -45,11 +45,23 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
-// Is matches on kind alone, so callers can test errors.Is(err, domain.ErrNotFound).
+// Is matches a sentinel target on kind, so callers can test
+// errors.Is(err, domain.ErrNotFound). A bare sentinel (no message) matches
+// every error of its kind; a sentinel that carries a pinned message matches
+// only errors of the same kind AND the same message, so a sentinel can stand
+// for one specific refusal without a code field on the wire.
 func (e *Error) Is(target error) bool {
 	other, ok := target.(*Error)
-	return ok && other.Msg == "" && other.Err == nil && other.Kind == e.Kind
+	if !ok || other.Err != nil || other.Kind != e.Kind {
+		return false
+	}
+	return other.Msg == "" || other.Msg == e.Msg
 }
+
+// MsgStalePhotoSet is the pinned detail of the retryable stale-snapshot
+// refusal. It is the client's branch key (S-4b vs S-37), so it is written
+// once, here, and travels with ErrStalePhotoSet.
+const MsgStalePhotoSet = "the item's photos changed; try again"
 
 // Kind sentinels for errors.Is checks.
 var (
@@ -58,6 +70,13 @@ var (
 	ErrConflict    = &Error{Kind: KindConflict}
 	ErrTooLarge    = &Error{Kind: KindTooLarge}
 	ErrUnavailable = &Error{Kind: KindUnavailable}
+
+	// ErrStalePhotoSet is the atomic write's refusal when its under-lock
+	// re-read disagrees with the caller's snapshot. It is a Conflict so
+	// routes/errors.go needs no new mapping, and it carries the pinned
+	// message so a producer that returns it verbatim puts the right detail on
+	// the wire; the draft-gate Conflict is told apart by its different message.
+	ErrStalePhotoSet = &Error{Kind: KindConflict, Msg: MsgStalePhotoSet}
 )
 
 func Invalid(msg string) error                { return &Error{Kind: KindInvalid, Msg: msg} }

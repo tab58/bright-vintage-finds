@@ -21,9 +21,14 @@ type stubClient struct {
 	url      string
 	err      error
 	uploaded map[string]string
+	// ttl records what the store asked the presigner for.
+	ttl *time.Duration
 }
 
-func (c stubClient) PresignGetObject(context.Context, string, string, time.Duration) (string, error) {
+func (c stubClient) PresignGetObject(_ context.Context, _, _ string, ttl time.Duration) (string, error) {
+	if c.ttl != nil {
+		*c.ttl = ttl
+	}
 	return c.url, c.err
 }
 
@@ -140,5 +145,23 @@ func TestBucketIsTheConfiguredUploadTarget(t *testing.T) {
 	store := New(stubClient{}, Config{Bucket: "uploads"})
 	if store.Bucket() != "uploads" {
 		t.Errorf("Bucket() = %q, want uploads", store.Bucket())
+	}
+}
+
+// A view URL is short-lived on purpose: it is minted per request and must not
+// outlive the page it was minted for. The constant is only a rule if it
+// reaches the presigner.
+func TestViewURLPassesThePresignTTLThrough(t *testing.T) {
+	var got time.Duration
+	store := New(stubClient{url: "https://storage.example/key", ttl: &got}, Config{Bucket: "bucket"})
+
+	if _, err := store.ViewURL(context.Background(), "bucket", "items/i1/a.jpg", domain.PresignTTL); err != nil {
+		t.Fatalf("ViewURL() = %v", err)
+	}
+	if got != domain.PresignTTL {
+		t.Fatalf("presign TTL = %v, want %v", got, domain.PresignTTL)
+	}
+	if got != 15*time.Minute {
+		t.Fatalf("presign TTL = %v, want 15 minutes", got)
 	}
 }

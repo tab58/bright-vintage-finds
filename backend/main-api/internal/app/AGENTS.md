@@ -16,7 +16,7 @@ Ports and adapters (hexagonal). The rules live here; the HTTP layer in
 | `app.go` | `Application` (the one root object), `Config`, `New`, and the label/selling-place use cases | stdlib, `domain`, `ports` |
 | `items.go` | Item use cases: `CreateItem`, `GetItem`, `ListItems`, `UpdateItem`, `MarkItemSold`, `DeleteItem` | stdlib, `domain`, `ports` |
 | `catalog.go` | The public catalog projection: `Catalog`, `CatalogFacets`, `CatalogImages` | stdlib, `domain`, `ports` |
-| `images.go` | Photo use cases: `ListItemImages`, `UploadItemImage` | stdlib, `domain`, `ports` |
+| `images.go` | Photo use cases: `ListItemImages`, `UploadItemImage`, `DeleteItemImage` | stdlib, `domain`, `ports` |
 | `views.go` | The read models and wire-shaped inputs (`ItemView`, `CatalogPage`, `ItemInput`, …) | stdlib, `domain` |
 
 The import direction is one-way. **`domain` imports nothing but the standard
@@ -69,8 +69,11 @@ These look like inconsistencies and are not to be "fixed" without a decision:
 ## Testing
 
 `domain` and the use cases in `app` are unit-tested against the fakes — no
-Postgres, no S3 (`go test ./internal/app/...`). `adapters/ent` has no unit tests; it is
-covered by the integration tests in `api/routes/`, which need the local Docker stack
-(`task up`, then `task run-integration-tests`). Which rule each test proves — and
-which rules nothing proves yet — is tracked in
-`backend/main-api/testing/REGISTRY.md`.
+Postgres, no S3 (`go test ./internal/app/...`). `adapters/ent` has one unit test
+for the SQL it emits (`internal/app/adapters/ent/item_image_repo_test.go`
+asserts the per-item lock issues `FOR UPDATE` on the item row, via a recording
+`dialect.Driver`); its behaviour is otherwise covered by the integration tests
+in `api/routes/` and the adapter's own `//go:build integration` tests, which
+need the local Docker stack (`task up`, then `task run-integration-tests`).
+Which rule each test proves — and which rules nothing proves yet — is tracked
+in `backend/main-api/testing/REGISTRY.md`.
