@@ -268,7 +268,7 @@ describe('the action sheet', () => {
     ).toBeInTheDocument();
   });
 
-  it('blocks listing a Whatnot item that has no size or weight yet', async () => {
+  it('blocks listing a Whatnot item that has no weight yet', async () => {
     draw([
       makeItem({ ...draft, selling_places: ['Whatnot'], length: 6, width: 3 }),
     ]);
@@ -278,7 +278,7 @@ describe('the action sheet', () => {
     ).toBeDisabled();
     expect(
       within(sheet).getByText(
-        'Whatnot needs height, weight — open the item to add it.',
+        'Whatnot needs weight — open the item to add it.',
       ),
     ).toBeInTheDocument();
   });

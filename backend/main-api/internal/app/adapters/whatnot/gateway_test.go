@@ -53,12 +53,13 @@ func TestCreateProductSendsTheDraftInWhatnotsShape(t *testing.T) {
 	})
 
 	got, err := g.CreateProduct(context.Background(), domain.WhatnotDraft{
-		Title:       "5. duck",
-		Description: "hand carved",
-		ExternalID:  "itm_1",
-		CategoryID:  "cat_1",
-		ImageURLs:   []string{"https://storage.test/a.jpg", "https://storage.test/b.jpg"},
-		Length:      6, Width: 3, Height: 4,
+		Title:         "5. duck",
+		Description:   "hand carved",
+		ExternalID:    "itm_1",
+		CategoryID:    "cat_1",
+		ImageURLs:     []string{"https://storage.test/a.jpg", "https://storage.test/b.jpg"},
+		HasDimensions: true,
+		Length:        6, Width: 3, Height: 4,
 		Unit:     domain.UnitCm,
 		WeightOz: 18.5,
 	})
@@ -93,7 +94,7 @@ func TestCreateProductSendsTheDraftInWhatnotsShape(t *testing.T) {
 func TestCreateProductDefaultsToInches(t *testing.T) {
 	g, calls := standIn(t, map[string]string{"POST /products": `{"id":"prod_1"}`})
 	if _, err := g.CreateProduct(context.Background(), domain.WhatnotDraft{
-		Title: "t", CategoryID: "c", Length: 1, Width: 1, Height: 1, Unit: domain.UnitInch, WeightOz: 1,
+		Title: "t", CategoryID: "c", HasDimensions: true, Length: 1, Width: 1, Height: 1, Unit: domain.UnitInch, WeightOz: 1,
 	}); err != nil {
 		t.Fatalf("CreateProduct: %v", err)
 	}
@@ -103,6 +104,24 @@ func TestCreateProductDefaultsToInches(t *testing.T) {
 	}
 	if _, sent := (*calls)[0].body["media"]; sent {
 		t.Error("an item with no photos should send no media")
+	}
+}
+
+func TestCreateProductWithoutDimensionsSendsOnlyTheWeight(t *testing.T) {
+	g, calls := standIn(t, map[string]string{"POST /products": `{"id":"prod_1"}`})
+	if _, err := g.CreateProduct(context.Background(), domain.WhatnotDraft{
+		Title: "t", CategoryID: "c", Unit: domain.UnitInch, WeightOz: 8,
+	}); err != nil {
+		t.Fatalf("CreateProduct: %v", err)
+	}
+	profile := (*calls)[0].body["dimension_profile"].(map[string]any)
+	if weight := profile["weight"].(map[string]any); weight["value"] != 8.0 || weight["unit"] != "ounce" {
+		t.Errorf("weight = %v", weight)
+	}
+	// Not a box of zeros: the key is absent, which is how Whatnot's own
+	// weight-only profiles look.
+	if _, sent := profile["dimensions"]; sent {
+		t.Errorf("dimensions sent for an item that has none: %v", profile["dimensions"])
 	}
 }
 

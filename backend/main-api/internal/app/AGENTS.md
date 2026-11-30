@@ -58,8 +58,9 @@ here wire `ports/fakes`.
   it. **A step Whatnot refuses is not an error to the caller** — the listing
   is marked `failed` with the reason and the item stays listed. Only failing
   to record the outcome is an error. `domain.NewWhatnotDraft` rejects an item
-  without length, width, height, a weight or a list price before Whatnot is
-  called. The whole feature is off unless the gateway and the listing
+  without a weight or a list price before Whatnot is called. Dimensions are
+  optional and all-or-nothing: they are sent only when the item has length,
+  width and height, because the seller's Whatnot products are weight-only. The whole feature is off unless the gateway and the listing
   repository are both configured (`whatnotEnabled`). The category is the
   constant `domain.WhatnotCategoryID` ("Vintage Decor").
 - **Sold needs a place.** From the payload or already stored; sales insight is

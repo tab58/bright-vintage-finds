@@ -20,12 +20,12 @@ this file does not restate it, it enumerates and tracks it.
 
 ## Coverage snapshot (2026-11-29)
 
-276 test functions across 38 files (275 distinct names —
+279 test functions across 38 files (278 distinct names —
 `TestSellingPlaceCRUD` exists in both the unit and integration suites):
-`internal/app/domain` 31, package `app` 123, `ports/fakes` 23, `adapters/s3` 5,
+`internal/app/domain` 32, package `app` 124, `ports/fakes` 23, `adapters/s3` 5,
 `adapters/ent` 5 (3 unit, 2 integration), `internal/cfaccess` 3, `api` 3,
 `cmd/app` 5, `cmd/app/config` 2, `api/routes` 46 (43 integration, 3 unit),
-`internal/clients/whatnot` 24, `adapters/whatnot` 6.
+`internal/clients/whatnot` 24, `adapters/whatnot` 7.
 
 | Area | Rules | covered | partial | gap | known-bug |
 |---|---|---|---|---|---|
@@ -271,15 +271,15 @@ exists) is unproven until the first real push.
 
 | ID | Rule | Enforced in | Status | Proof |
 |---|---|---|---|---|
-| BR-WNP-001 | An item entering `listed` with the builtin `Whatnot` place among its selling places is pushed: product created (numbered title, description, external id = item id, the constant "Vintage Decor" category, package size and weight, photos cover-first as 24 h links), variant read, price set to the listing price, stock set to 1 | app `whatnot.go`, domain `whatnot.go` | covered | `app/whatnot_test.go::TestListingAnItemOnWhatnotPushesIt` [u]; `routes/whatnot_integration_test.go::TestListingPushesToWhatnotAndRecordsTheOutcome` [i] |
+| BR-WNP-001 | An item entering `listed` with the builtin `Whatnot` place among its selling places is pushed: product created (numbered title, description, external id = item id, the constant "Vintage Decor" category, weight, photos cover-first as 24 h links), variant read, price set to the listing price, stock set to 1 | app `whatnot.go`, domain `whatnot.go` | covered | `app/whatnot_test.go::TestListingAnItemOnWhatnotPushesIt` [u]; `routes/whatnot_integration_test.go::TestListingPushesToWhatnotAndRecordsTheOutcome` [i] |
 | BR-WNP-002 | An item listed without Whatnot ticked, or on a deployment with no Whatnot gateway, is not pushed and gets no listing row | app `whatnot.go` (`pushOnListing`, `whatnotEnabled`) | covered | `app/whatnot_test.go::TestListingWithoutWhatnotTickedPushesNothing` [u]; `::TestListingWithoutWhatnotConfiguredPushesNothing` [u] |
 | BR-WNP-003 | A step Whatnot refuses never fails the listing: the item is listed, the row is `failed` with the reason (trimmed to 1000 characters), and ids from the steps that did succeed are kept | app `whatnot.go`, domain `WhatnotListing.Failed` | covered | `app/whatnot_test.go::TestAWhatnotFailureNeverBlocksTheListing` [u] (each of the four steps); `domain/whatnot_test.go::TestWhatnotListingFailedTrimsTheReason` [u]; `routes/whatnot_integration_test.go` [i] |
 | BR-WNP-004 | A retry resumes at the first step that has not succeeded, so a product is created at most once per item; success clears the error and stamps `synced_at` | app `whatnot.go` (`runWhatnotSteps`) | covered | `app/whatnot_test.go::TestAWhatnotFailureNeverBlocksTheListing` [u] (retry half); `routes/whatnot_integration_test.go` [i] (one draft across fail + retry, error cleared in Postgres) |
 | BR-WNP-005 | A synced listing is left alone: unlist + relist reuses the product, and re-sending `listed` is not a new listing | app `whatnot.go`, domain `PlanStatusChange` (the listing stamp) | covered | `app/whatnot_test.go::TestRelistingReusesTheWhatnotProduct` [u] |
-| BR-WNP-006 | An item without length, width, height, a weight or a list price is not sent: the push fails locally naming what is missing; pounds and ounces add up to one weight in ounces | domain `NewWhatnotDraft` | covered | `domain/whatnot_test.go::TestNewWhatnotDraft` [u]; `::TestNewWhatnotDraftNamesWhatIsMissing` [u]; `app/whatnot_test.go::TestAnItemMissingItsSizeIsListedButNotPushed` [u] |
+| BR-WNP-006 | An item without a weight or a list price is not sent: the push fails locally naming what is missing; pounds and ounces add up to one weight in ounces. Dimensions are optional and all-or-nothing — sent only when length, width and height are all present, otherwise the product goes with a weight alone | domain `NewWhatnotDraft` | covered | `domain/whatnot_test.go::TestNewWhatnotDraft` [u]; `::TestNewWhatnotDraftNamesWhatIsMissing` [u]; `::TestNewWhatnotDraftTreatsDimensionsAsOptional` [u]; `app/whatnot_test.go::TestAnItemMissingItsWeightIsListedButNotPushed` [u]; `::TestAnItemWithoutDimensionsIsStillPushed` [u]; `adapters/whatnot/gateway_test.go::TestCreateProductWithoutDimensionsSendsOnlyTheWeight` [u] |
 | BR-WNP-007 | The manual push needs a live, listed item offered on Whatnot (409 otherwise, 404 for a missing item) and a configured Whatnot (503 otherwise); it is also the first push for an item that had Whatnot ticked after listing | app `PushItemToWhatnot` | covered | `app/whatnot_test.go::TestManualPushRules` [u]; `::TestListingWithoutWhatnotConfiguredPushesNothing` [u]; `routes/whatnot_integration_test.go` [i] (409 for a draft) |
 | BR-WNP-008 | Failing to record a push's outcome is an error to the caller, not a silent loss | app `whatnot.go` | covered | `app/whatnot_test.go::TestFailingToRecordThePushIsAnError` [u] |
-| BR-WNP-009 | The gateway sends Whatnot's shapes: weight in ounces, dimensions in the item's unit (`inch`/`centimeter`), price as a decimal-string USD amount, stock as a one-item set with an idempotency key; an empty product id, an empty variant list, a per-variant error and a non-applied inventory result are each a failure with a readable reason | `adapters/whatnot` | covered | `adapters/whatnot/gateway_test.go` [u], all six functions |
+| BR-WNP-009 | The gateway sends Whatnot's shapes: weight in ounces, dimensions, when present, in the item's unit (`inch`/`centimeter`), price as a decimal-string USD amount, stock as a one-item set with an idempotency key; an empty product id, an empty variant list, a per-variant error and a non-applied inventory result are each a failure with a readable reason | `adapters/whatnot` | covered | `adapters/whatnot/gateway_test.go` [u], all seven functions |
 
 Also here: the token never reaches the config log line — proven by the existing
 `config_test.go::TestSecretsNeverReachTheConfigLog` (`BR-OPS`), which gained a
@@ -370,3 +370,4 @@ it does.
 | 14 | Whatnot Seller API client (2026-11-29) | `BR-WN`, a new area: `internal/clients/whatnot`, a standalone outbound client for products, variants, inventory and merchandising, proven at the unit level against a local `httptest` server. Not wired into the application, so it adds no route, no port and no integration test |
 | 15 | Item numbers replace the Whatnot number (2026-11-29) | `whatnot_number` was a hand-kept tracking number with no counterpart in the Whatnot API; the column, its filter, its tri-state and its uniqueness rule are gone. `BR-ITEM-008` now covers the auto-assigned item `number` and the `title` built from it; `BR-ITEM-006`/`007` shrink to `notes`; `BR-CAT-002` makes the number public |
 | 16 | Whatnot push on listing (2026-11-29) | `BR-WNP-001…009`, a new area: the `whatnot_products` table, the push `UpdateItem` runs when an item enters listed with Whatnot ticked, the manual push/retry route, and the gateway adapter that finally gives `internal/clients/whatnot` a caller. Proven with fakes and a stand-in server only; the live API is still unobserved |
+| 17 | Whatnot dimensions made optional (2026-11-30) | `BR-WNP-006` narrowed: only a weight and a list price are required, and dimensions are sent when all three exist. Prompted by the seller's live Whatnot catalog, where every sampled product carries a weight-only profile |

@@ -81,8 +81,10 @@ type WhatnotDraft struct {
 	CategoryID string
 	// ImageURLs are links Whatnot downloads the photos from, cover first.
 	ImageURLs []string
-	// Length, Width and Height are in Unit. Whatnot treats them as the size
-	// of the package.
+	// Length, Width and Height are in Unit, and are sent as the size of the
+	// package. They are optional and all-or-nothing: HasDimensions is false,
+	// and they are zero, unless the item has all three.
+	HasDimensions         bool
 	Length, Width, Height float64
 	Unit                  MeasurementUnit
 	WeightOz              float64
@@ -99,21 +101,14 @@ func (i Item) SellsOnWhatnot() bool {
 	return false
 }
 
-// NewWhatnotDraft builds the product to push for an item. Whatnot refuses a
-// product without a package size and weight, and a price is what the push
-// sets on the variant, so an item missing any of them is rejected here with
-// the list of what to fill in rather than by Whatnot with a schema error.
+// NewWhatnotDraft builds the product to push for an item. Whatnot needs a
+// weight for shipping, and a price is what the push sets on the variant, so
+// an item missing either is rejected here with the list of what to fill in
+// rather than by Whatnot with a schema error. Dimensions are optional: the
+// seller's products on Whatnot carry a weight and no size, so they are sent
+// only when the item has all three.
 func NewWhatnotDraft(item Item, categoryID string, imageURLs []string) (WhatnotDraft, error) {
 	var missing []string
-	if item.Length == nil || *item.Length <= 0 {
-		missing = append(missing, "length")
-	}
-	if item.Width == nil || *item.Width <= 0 {
-		missing = append(missing, "width")
-	}
-	if item.Height == nil || *item.Height <= 0 {
-		missing = append(missing, "height")
-	}
 	weightOz := 0.0
 	if item.WeightLbs != nil {
 		weightOz += float64(*item.WeightLbs) * 16
@@ -128,7 +123,7 @@ func NewWhatnotDraft(item Item, categoryID string, imageURLs []string) (WhatnotD
 		missing = append(missing, "list price")
 	}
 	if len(missing) > 0 {
-		return WhatnotDraft{}, Invalidf("Whatnot needs the item's %s; add them and retry", strings.Join(missing, ", "))
+		return WhatnotDraft{}, Invalidf("Whatnot needs the item's %s; add it and retry", strings.Join(missing, " and "))
 	}
 
 	draft := WhatnotDraft{
@@ -136,15 +131,18 @@ func NewWhatnotDraft(item Item, categoryID string, imageURLs []string) (WhatnotD
 		ExternalID: item.ID,
 		CategoryID: categoryID,
 		ImageURLs:  imageURLs,
-		Length:     *item.Length,
-		Width:      *item.Width,
-		Height:     *item.Height,
 		Unit:       item.MeasurementUnit,
 		WeightOz:   weightOz,
 		PriceCents: *item.ListingPriceCents,
+	}
+	if positive(item.Length) && positive(item.Width) && positive(item.Height) {
+		draft.HasDimensions = true
+		draft.Length, draft.Width, draft.Height = *item.Length, *item.Width, *item.Height
 	}
 	if item.Description != nil {
 		draft.Description = *item.Description
 	}
 	return draft, nil
 }
+
+func positive(v *float64) bool { return v != nil && *v > 0 }

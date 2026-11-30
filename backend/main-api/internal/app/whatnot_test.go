@@ -181,10 +181,29 @@ func TestAWhatnotFailureNeverBlocksTheListing(t *testing.T) {
 	}
 }
 
-func TestAnItemMissingItsSizeIsListedButNotPushed(t *testing.T) {
+func TestAnItemWithoutDimensionsIsStillPushed(t *testing.T) {
 	w := newWhatnotHarness(t)
 	v, _ := w.app.CreateItem(context.Background(), ItemInput{
-		Name: "duck", ListingPriceCents: ptr(int64(4500)), SellingPlaceIDs: []string{w.whatnot.ID},
+		Name: "duck", WeightOz: ptr(8.0), ListingPriceCents: ptr(int64(4500)), SellingPlaceIDs: []string{w.whatnot.ID},
+	})
+
+	listed, err := w.app.UpdateItem(context.Background(), v.Item.ID, ItemInput{Name: "duck", Status: ptr("listed")})
+	if err != nil {
+		t.Fatalf("UpdateItem: %v", err)
+	}
+	if listed.Whatnot == nil || listed.Whatnot.Status != domain.WhatnotSynced {
+		t.Fatalf("listing = %+v, want synced", listed.Whatnot)
+	}
+	if d := w.gateway.Drafts[0]; d.HasDimensions || d.WeightOz != 8 {
+		t.Errorf("draft = %+v, want a weight and no dimensions", d)
+	}
+}
+
+func TestAnItemMissingItsWeightIsListedButNotPushed(t *testing.T) {
+	w := newWhatnotHarness(t)
+	v, _ := w.app.CreateItem(context.Background(), ItemInput{
+		Name: "duck", Length: ptr(6.0), Width: ptr(3.0), Height: ptr(4.0),
+		ListingPriceCents: ptr(int64(4500)), SellingPlaceIDs: []string{w.whatnot.ID},
 	})
 
 	listed, err := w.app.UpdateItem(context.Background(), v.Item.ID, ItemInput{Name: "duck", Status: ptr("listed")})
@@ -192,8 +211,8 @@ func TestAnItemMissingItsSizeIsListedButNotPushed(t *testing.T) {
 		t.Fatalf("UpdateItem: %v", err)
 	}
 	got := listed.Whatnot
-	if got == nil || got.Status != domain.WhatnotFailed || !strings.Contains(got.LastError, "length, width, height, weight") {
-		t.Errorf("listing = %+v, want failed naming the missing fields", got)
+	if got == nil || got.Status != domain.WhatnotFailed || !strings.Contains(got.LastError, "Whatnot needs the item's weight") {
+		t.Errorf("listing = %+v, want failed naming the missing weight", got)
 	}
 	if len(w.gateway.Drafts) != 0 {
 		t.Error("Whatnot was called for an item it would refuse")

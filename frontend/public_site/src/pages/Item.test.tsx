@@ -25,7 +25,7 @@ const place = makePlace({ id: 'pl_1', name: 'Whatnot' });
 const other = makePlace({ id: 'pl_2', name: 'Local store' });
 
 // Everything Whatnot needs before an item offered there can be listed.
-const sized = { length: 6, width: 3, height: 4, weight_lbs: 1 };
+const sized = { weight_lbs: 1 };
 
 function draw(over: Partial<Item> = {}, images = [makeImage()]) {
   const item = makeItem({ id: 'itm_1', selling_place_ids: ['pl_1'], ...over });
@@ -118,15 +118,13 @@ describe('a draft', () => {
     expect(screen.getByRole('button', { name: /List it/ })).toBeEnabled();
   });
 
-  it('blocks List it for Whatnot until the item has a size and weight', async () => {
-    draw({ selling_place_ids: [], length: 6 });
+  it('blocks List it for Whatnot until the item has a weight, not a size', async () => {
+    draw({ selling_place_ids: [], length: 6, width: 3, height: 4 });
     await userEvent.click(
       await screen.findByRole('button', { name: 'Whatnot' }),
     );
     expect(screen.getByRole('button', { name: /List it/ })).toBeDisabled();
-    expect(
-      screen.getByText(/Whatnot needs width, height, weight/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Whatnot needs weight —/)).toBeInTheDocument();
 
     // Unticking Whatnot is the other way out.
     await userEvent.click(screen.getByRole('button', { name: 'Whatnot' }));
